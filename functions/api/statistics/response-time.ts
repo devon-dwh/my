@@ -2,9 +2,9 @@ import {
   getResponseTimeStats,
   jsonResponse,
   optionsResponse,
-  putResponseTimeStats,
   type Env,
 } from "../../_shared/statistics";
+import { ensureSchema } from "../../_shared/db";
 
 export const onRequestOptions: PagesFunction = async () => optionsResponse();
 
@@ -17,21 +17,25 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       return jsonResponse({ success: false, error: "无效响应时间" }, 400);
     }
 
-    const stats = await getResponseTimeStats(env);
-    const totalSamples = stats.totalSamples + 1;
-    const averageResponseTime = ((stats.averageResponseTime * stats.totalSamples) + responseTime) / totalSamples;
-    const nextStats = {
-      averageResponseTime,
-      totalSamples,
-      updatedAt: new Date().toISOString(),
-    };
+    await ensureSchema(env);
+    const now = new Date().toISOString();
+    await env.DB.prepare(`
+      INSERT INTO stats_response_time (id, average_response_time, total_samples, updated_at)
+      VALUES (1, ?, 1, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        average_response_time = (
+          (stats_response_time.average_response_time * stats_response_time.total_samples) + excluded.average_response_time
+        ) / (stats_response_time.total_samples + 1),
+        total_samples = stats_response_time.total_samples + 1,
+        updated_at = excluded.updated_at
+    `).bind(responseTime, now).run();
 
-    await putResponseTimeStats(env, nextStats);
+    const stats = await getResponseTimeStats(env);
 
     return jsonResponse({
       success: true,
       data: {
-        averageResponseTime: Math.round(averageResponseTime),
+        averageResponseTime: Math.round(stats.averageResponseTime),
         currentResponseTime: Math.round(responseTime),
       },
     });

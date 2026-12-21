@@ -1,9 +1,5 @@
 import {
-  getDailyStats as getShortLinkDailyStats,
   getDateRange,
-  getIndex,
-  getShortLink,
-  getTotalStats,
   type Env,
 } from "./shortlinks";
 import {
@@ -73,31 +69,47 @@ const putDailyReport = async (env: Env, report: DailySiteReport) => {
 };
 
 export const generateDailyReport = async (env: Env, date: string): Promise<DailySiteReport> => {
-  const [dayStats, dayDetail, responseStats, shortlinkIndex, images, messages] = await Promise.all([
+  await ensureSchema(env);
+  const [dayStats, dayDetail, responseStats, linkStatsResult, images, messages] = await Promise.all([
     getDayStats(env, date),
     getDayDetailStats(env, date),
     getResponseTimeStats(env),
-    getIndex(env),
+    env.DB.prepare(`
+      SELECT
+        l.code,
+        l.title,
+        COALESCE(d.clicks, 0) AS daily_clicks,
+        COALESCE(d.unique_visitors, 0) AS daily_unique,
+        COALESCE(t.today_clicks, 0) AS today_clicks,
+        t.today_key
+      FROM short_links l
+      LEFT JOIN shortlink_stats_daily d ON l.code = d.code AND d.date = ?
+      LEFT JOIN shortlink_stats_total t ON l.code = t.code
+      WHERE l.deleted_at IS NULL
+    `).bind(date).all<{
+      code: string;
+      title: string;
+      daily_clicks: number;
+      daily_unique: number;
+      today_clicks: number;
+      today_key: string | null;
+    }>(),
     listImages(env).catch(() => []),
     listMessages(env).catch(() => []),
   ]);
 
-  const links = (await Promise.all(shortlinkIndex.codes.map((code) => getShortLink(env, code)))).filter(Boolean);
   const topLinks = [] as Array<ReportItem & { code: string }>;
   let totalClicks = 0;
   let uniqueVisitors = 0;
+  const isToday = date === new Date().toISOString().split("T")[0];
 
-  for (const link of links) {
-    if (!link || link.deletedAt) continue;
-    const [daily, total] = await Promise.all([
-      getShortLinkDailyStats(env, link.code, date),
-      getTotalStats(env, link.code),
-    ]);
-    totalClicks += daily.clicks;
-    uniqueVisitors += daily.uniqueVisitors;
-    if (daily.clicks > 0) topLinks.push({ code: link.code, name: link.title, value: daily.clicks });
-    if (date === new Date().toISOString().split("T")[0] && daily.clicks === 0 && total.todayClicks) {
-      topLinks.push({ code: link.code, name: link.title, value: total.todayClicks });
+  for (const row of linkStatsResult.results || []) {
+    totalClicks += row.daily_clicks;
+    uniqueVisitors += row.daily_unique;
+    if (row.daily_clicks > 0) {
+      topLinks.push({ code: row.code, name: row.title, value: row.daily_clicks });
+    } else if (isToday && row.today_key === date && row.today_clicks > 0) {
+      topLinks.push({ code: row.code, name: row.title, value: row.today_clicks });
     }
   }
 

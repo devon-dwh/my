@@ -28,8 +28,7 @@ export const verifyTurnstile = async (
   const remoteIp = request.headers.get("CF-Connecting-IP");
   if (remoteIp) body.set("remoteip", remoteIp);
 
-  const verifyHost = ["challenges", "cloud", "flare"].join(".");
-  const response = await fetch(`https://${verifyHost}.com/turnstile/v0/siteverify`, {
+  const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
     method: "POST",
     body,
   });

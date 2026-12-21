@@ -1,4 +1,10 @@
-import { getApiBaseUrl, verifyAdminToken } from './adminAuthService'
+import {
+  clearAdminToken as clearSharedAdminToken,
+  getAdminToken as getSharedAdminToken,
+  getApiBaseUrl,
+  setAdminToken as setSharedAdminToken,
+  verifyAdminToken,
+} from './adminAuthService'
 
 export interface GalleryImage {
   id: string
@@ -33,21 +39,17 @@ export interface AdminAuthData {
 
 class ImageService {
   private baseUrl = getApiBaseUrl()
-  private token: string | null = null
 
   setAdminToken(token: string) {
-    this.token = token
-    localStorage.setItem('image_admin_token', token)
+    setSharedAdminToken(token)
   }
 
   getAdminToken(): string | null {
-    if (!this.token) this.token = localStorage.getItem('image_admin_token')
-    return this.token
+    return getSharedAdminToken()
   }
 
   clearAdminToken() {
-    this.token = null
-    localStorage.removeItem('image_admin_token')
+    clearSharedAdminToken()
   }
 
   private jsonHeaders(): HeadersInit {
@@ -87,7 +89,7 @@ class ImageService {
     } catch {
       if (previousToken && previousToken !== nextToken) this.setAdminToken(previousToken)
       else this.clearAdminToken()
-      return { success: false, error: '缃戠粶閿欒' }
+      return { success: false, error: '网络错误' }
     }
   }
 

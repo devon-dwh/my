@@ -44,8 +44,7 @@ const loadScript = () => {
     }
 
     const script = document.createElement("script");
-    const scriptHost = ["challenges", "cloud", "flare"].join(".");
-    script.src = `https://${scriptHost}.com/turnstile/v0/api.js?render=explicit`;
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
     script.defer = true;
     script.dataset.turnstile = "true";

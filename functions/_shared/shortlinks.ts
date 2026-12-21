@@ -109,11 +109,23 @@ export const optionsResponse = () => new Response(null, {
   headers: corsHeaders,
 });
 
+const timingSafeEqual = (a: string, b: string): boolean => {
+  const encoder = new TextEncoder();
+  const aBytes = encoder.encode(a);
+  const bBytes = encoder.encode(b);
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  let diff = aBytes.length ^ bBytes.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+  }
+  return diff === 0;
+};
+
 export const verifyAuth = (request: Request, env: Env): boolean => {
   const authHeader = request.headers.get("Authorization");
   if (!authHeader?.startsWith("Bearer ")) return false;
   if (!env.ADMIN_PASSWORD) return false;
-  return authHeader.slice(7) === env.ADMIN_PASSWORD;
+  return timingSafeEqual(authHeader.slice(7), env.ADMIN_PASSWORD);
 };
 
 export const requireAuth = (request: Request, env: Env): Response | null => {
@@ -191,6 +203,92 @@ export const getShortLink = async (env: Env, code: string): Promise<ShortLink | 
   await ensureSchema(env);
   const row = await env.DB.prepare("SELECT * FROM short_links WHERE code = ?").bind(code).first<ShortLinkRow>();
   return row ? rowToShortLink(row) : null;
+};
+
+type ShortLinkWithStatsRow = ShortLinkRow & {
+  total_clicks: number | null;
+  unique_visitors: number | null;
+  today_clicks: number | null;
+  today_key: string | null;
+  stats_last_accessed_at: string | null;
+  stats_updated_at: string | null;
+};
+
+export const listShortLinksWithStats = async (
+  env: Env,
+): Promise<Array<{ link: ShortLink; total: ShortLinkTotalStats }>> => {
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare(`
+    SELECT
+      l.*,
+      s.total_clicks,
+      s.unique_visitors,
+      s.today_clicks,
+      s.today_key,
+      s.last_accessed_at AS stats_last_accessed_at,
+      s.updated_at AS stats_updated_at
+    FROM short_links l
+    LEFT JOIN shortlink_stats_total s ON l.code = s.code
+    WHERE l.deleted_at IS NULL
+    ORDER BY l.created_at DESC
+  `).all<ShortLinkWithStatsRow>();
+
+  const now = new Date().toISOString();
+  return (results || []).map((row) => ({
+    link: rowToShortLink(row),
+    total: {
+      code: row.code,
+      totalClicks: row.total_clicks || 0,
+      uniqueVisitors: row.unique_visitors || 0,
+      todayClicks: row.today_clicks || 0,
+      todayKey: row.today_key || undefined,
+      lastAccessedAt: row.stats_last_accessed_at || undefined,
+      updatedAt: row.stats_updated_at || now,
+    },
+  }));
+};
+
+export const listDailyStatsRange = async (
+  env: Env,
+  code: string,
+  dates: string[],
+): Promise<ShortLinkDailyStats[]> => {
+  if (!dates.length) return [];
+  await ensureSchema(env);
+  const startDate = dates[0];
+  const endDate = dates[dates.length - 1];
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM shortlink_stats_daily WHERE code = ? AND date >= ? AND date <= ?",
+  ).bind(code, startDate, endDate).all<DailyStatsRow>();
+
+  const byDate = new Map<string, DailyStatsRow>();
+  for (const row of results || []) {
+    byDate.set(row.date, row);
+  }
+  const now = new Date().toISOString();
+  return dates.map((date) => {
+    const row = byDate.get(date);
+    if (!row) {
+      return {
+        code,
+        date,
+        clicks: 0,
+        uniqueVisitors: 0,
+        referrers: {},
+        countries: {},
+        updatedAt: now,
+      };
+    }
+    return {
+      code: row.code,
+      date: row.date,
+      clicks: row.clicks,
+      uniqueVisitors: row.unique_visitors,
+      referrers: parseJsonRecord(row.referrers_json),
+      countries: parseJsonRecord(row.countries_json),
+      updatedAt: row.updated_at,
+    };
+  });
 };
 
 export const putShortLink = async (env: Env, link: ShortLink) => {
@@ -495,40 +593,50 @@ const hashVisitor = async (request: Request, env: Env, code: string) => {
 };
 
 export const recordShortLinkClick = async (env: Env, request: Request, link: ShortLink) => {
+  await ensureSchema(env);
   const now = new Date().toISOString();
   const date = todayKey();
   const visitorHash = await hashVisitor(request, env, link.code);
   const totalVisitorKey = `shortlink:visitor:${link.code}:${visitorHash}`;
   const dayVisitorKey = `shortlink:visitor-day:${link.code}:${date}:${visitorHash}`;
-  const [total, daily, totalSeen, daySeen] = await Promise.all([
-    getTotalStats(env, link.code),
+  const [daily, totalSeen, daySeen] = await Promise.all([
     getDailyStats(env, link.code, date),
     env.MY_KV.get(totalVisitorKey),
     env.MY_KV.get(dayVisitorKey),
   ]);
 
-  total.totalClicks += 1;
-  total.todayClicks = total.todayKey === date ? (total.todayClicks || 0) + 1 : 1;
-  total.todayKey = date;
-  total.updatedAt = now;
-  total.lastAccessedAt = now;
-  if (!totalSeen) total.uniqueVisitors += 1;
+  const totalUniqueInc = totalSeen ? 0 : 1;
+  const dayUniqueInc = daySeen ? 0 : 1;
 
   daily.clicks += 1;
   daily.updatedAt = now;
-  if (!daySeen) daily.uniqueVisitors += 1;
+  daily.uniqueVisitors += dayUniqueInc;
 
   const referrer = normalizeReferrer(request.headers.get("Referer"));
   daily.referrers[referrer] = (daily.referrers[referrer] || 0) + 1;
   const country = request.headers.get("CF-IPCountry") || "unknown";
   daily.countries[country] = (daily.countries[country] || 0) + 1;
 
-  const nextLink: ShortLink = { ...link, lastAccessedAt: now, updatedAt: now };
-
   await Promise.all([
-    putTotalStats(env, total),
+    env.DB.prepare(`
+      INSERT INTO shortlink_stats_total (
+        code, total_clicks, unique_visitors, today_clicks, today_key, last_accessed_at, updated_at
+      ) VALUES (?, 1, ?, 1, ?, ?, ?)
+      ON CONFLICT(code) DO UPDATE SET
+        total_clicks = shortlink_stats_total.total_clicks + 1,
+        unique_visitors = shortlink_stats_total.unique_visitors + excluded.unique_visitors,
+        today_clicks = CASE
+          WHEN shortlink_stats_total.today_key = excluded.today_key THEN shortlink_stats_total.today_clicks + 1
+          ELSE 1
+        END,
+        today_key = excluded.today_key,
+        last_accessed_at = excluded.last_accessed_at,
+        updated_at = excluded.updated_at
+    `).bind(link.code, totalUniqueInc, date, now, now).run(),
     putDailyStats(env, daily),
-    putShortLink(env, nextLink),
+    env.DB.prepare(
+      "UPDATE short_links SET last_accessed_at = ?, updated_at = ? WHERE code = ?",
+    ).bind(now, now, link.code).run(),
     totalSeen ? Promise.resolve() : env.MY_KV.put(totalVisitorKey, "1"),
     daySeen ? Promise.resolve() : env.MY_KV.put(dayVisitorKey, "1", { expirationTtl: 60 * 60 * 24 * 45 }),
   ]);

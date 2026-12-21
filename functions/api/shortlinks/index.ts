@@ -3,9 +3,9 @@ import {
   generateCode,
   getIndex,
   getShortLink,
-  getTotalStats,
   isValidCode,
   jsonResponse,
+  listShortLinksWithStats,
   makeSummary,
   makeSummaryFromStats,
   optionsResponse,
@@ -26,12 +26,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     const authError = requireAuth(request, env);
     if (authError) return authError;
 
-    const index = await getIndex(env);
-    const links = (await Promise.all(index.codes.map((code) => getShortLink(env, code)))).filter(Boolean) as ShortLink[];
-    const visibleLinks = links.filter((link) => !link.deletedAt);
-    const totalStats = await Promise.all(visibleLinks.map((link) => getTotalStats(env, link.code)));
-    const summaries = visibleLinks.map((link, index) => makeSummaryFromStats(request, link, totalStats[index]));
-    summaries.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    const rows = await listShortLinksWithStats(env);
+    const summaries = rows.map(({ link, total }) => makeSummaryFromStats(request, link, total));
 
     const totals = summaries.reduce((acc, link) => ({
       totalLinks: acc.totalLinks + 1,

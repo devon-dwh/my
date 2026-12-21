@@ -119,7 +119,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="page-shell visits-view">
+  <div class="page-shell visits-view">
     <section class="container page-hero">
       <div>
         <span class="page-tag">Visit Analytics</span>
@@ -329,7 +329,7 @@ onMounted(() => {
         </section>
       </template>
     </section>
-  </main>
+  </div>
 </template>
 
 <style scoped>

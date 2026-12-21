@@ -108,7 +108,6 @@ onUnmounted(() => {
 </template>
 
 <style>
-@import "./assets/main.css";
 @import "./assets/animations.css";
 
 .app-shell {

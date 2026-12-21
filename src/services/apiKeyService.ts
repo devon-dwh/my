@@ -1,4 +1,10 @@
-import { getApiBaseUrl, verifyAdminToken } from './adminAuthService'
+import {
+    clearAdminToken as clearSharedAdminToken,
+    getAdminToken as getSharedAdminToken,
+    getApiBaseUrl,
+    setAdminToken as setSharedAdminToken,
+    verifyAdminToken,
+} from './adminAuthService'
 
 // API密钥管理服务 - 与数据 API 交互
 export interface ApiKey {
@@ -35,7 +41,6 @@ export interface ApiResponse<T> {
 
 class ApiKeyService {
     private baseUrl: string
-    private adminToken: string | null = null
 
     constructor() {
         // 在开发环境中使用完整URL，生产环境使用相对路径
@@ -44,22 +49,17 @@ class ApiKeyService {
 
     // 设置管理员令牌
     setAdminToken(token: string) {
-        this.adminToken = token
-        localStorage.setItem('apikey_admin_token', token)
+        setSharedAdminToken(token)
     }
 
     // 获取管理员令牌
     getAdminToken(): string | null {
-        if (!this.adminToken) {
-            this.adminToken = localStorage.getItem('apikey_admin_token')
-        }
-        return this.adminToken
+        return getSharedAdminToken()
     }
 
     // 清除管理员令牌
     clearAdminToken() {
-        this.adminToken = null
-        localStorage.removeItem('apikey_admin_token')
+        clearSharedAdminToken()
     }
 
     // 获取请求头
@@ -225,34 +225,14 @@ class ApiKeyService {
         const controller = new AbortController()
         const timer = setTimeout(() => controller.abort(), 15000)
         try {
-            const response = await fetch('https://api.deepseek.com/user/balance', {
-                method: 'GET',
-                headers: { Authorization: `Bearer ${key.apiKey.trim()}`, Accept: 'application/json' },
-                credentials: 'omit',
-                redirect: 'error',
+            const response = await fetch(`${this.baseUrl}/api/apikeys/${key.id}/balance`, {
+                method: 'POST',
+                headers: this.getHeaders(true),
                 signal: controller.signal,
             })
-            if (!response.ok) {
-                const message = response.status === 401 ? 'DeepSeek 密钥无效或已失效' :
-                    response.status === 429 ? 'DeepSeek 查询过于频繁，请稍后重试' : 'DeepSeek 官方余额查询失败'
-                return { success: false, error: `${message}（HTTP ${response.status}）` }
-            }
-            const data: unknown = await response.json()
-            if (!data || typeof data !== 'object' || !('balance_infos' in data) || !Array.isArray(data.balance_infos)) {
-                return { success: false, error: 'DeepSeek 返回的余额数据格式无效' }
-            }
-            const balances = data.balance_infos.filter((item): item is { currency: string; total_balance: string } =>
-                item && typeof item === 'object' && ['CNY', 'USD'].includes(item.currency) &&
-                typeof item.total_balance === 'string' && item.total_balance.trim() !== '' &&
-                Number.isFinite(Number(item.total_balance)))
-            const balance = balances.find((item) => item.currency === key.currency) || balances[0]
-            if (!balance) return { success: false, error: 'DeepSeek 未返回有效的账户余额' }
-            return { success: true, data: {
-                balance: Number(balance.total_balance), currency: balance.currency,
-                balanceUpdatedAt: new Date().toISOString(),
-            } }
+            return await this.handleResponse<Pick<ApiKey, 'balance' | 'currency' | 'balanceUpdatedAt'>>(response)
         } catch {
-            return { success: false, error: controller.signal.aborted ? 'DeepSeek 官方余额查询超时，原余额已保留' : '无法直连 DeepSeek 官方接口，请检查网络、代理或浏览器跨域提示' }
+            return { success: false, error: controller.signal.aborted ? '余额查询超时，原余额已保留' : '网络错误，余额刷新失败' }
         } finally {
             clearTimeout(timer)
         }

@@ -5,8 +5,7 @@ import type { ServerOptions, PreviewOptions } from 'vite'
 
 // DevTools are handled as optional dependency in package.json
 
-export default defineConfig(({ mode }) => {
-  const isProduction = mode === 'production'
+export default defineConfig(() => {
   const apiTarget = process.env.VITE_API_BASE_URL || 'https://www.jisoolove.top'
   
   // Configure proxy
@@ -43,7 +42,7 @@ export default defineConfig(({ mode }) => {
   ];
 
   return {
-    base: isProduction ? './' : '/',
+    base: '/',
     plugins,
     resolve: {
       alias: {

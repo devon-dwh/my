@@ -122,6 +122,17 @@ const schemaStatements = [
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS bookmarks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL,
+    icon TEXT NOT NULL DEFAULT 'LK',
+    category TEXT NOT NULL DEFAULT '其他',
+    color TEXT NOT NULL DEFAULT '#f2a0b5',
+    created_at TEXT NOT NULL,
+    updated_at TEXT
+  )`,
 ];
 
 let schemaReady = false;
@@ -134,9 +145,7 @@ export const assertDb = (env: DbEnv): D1Database => {
 export const ensureSchema = async (env: DbEnv) => {
   if (schemaReady) return;
   const db = assertDb(env);
-  for (const statement of schemaStatements) {
-    await db.prepare(statement).run();
-  }
+  await db.batch(schemaStatements.map((statement) => db.prepare(statement)));
   const { results } = await db.prepare("PRAGMA table_info(api_keys)").all<{ name: string }>();
   const columns = new Set((results || []).map((column) => column.name));
   const apiKeyColumns = [

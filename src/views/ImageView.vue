@@ -195,7 +195,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main ref="pageRef" class="image-page">
+  <div ref="pageRef" class="image-page">
     <section class="container image-hero">
       <div>
         <span class="page-tag">Gallery</span>
@@ -304,7 +304,7 @@ onUnmounted(() => {
         </form>
       </div>
     </Teleport>
-  </main>
+  </div>
 </template>
 
 <style scoped>

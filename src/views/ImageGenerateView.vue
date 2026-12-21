@@ -73,7 +73,7 @@ const downloadResult = () => {
 </script>
 
 <template>
-  <main class="generate-page page-shell">
+  <div class="generate-page page-shell">
     <div class="ambient" aria-hidden="true">
       <span class="ambient-orb ambient-orb--violet" />
       <span class="ambient-orb ambient-orb--amber" />
@@ -257,7 +257,7 @@ const downloadResult = () => {
         </section>
       </div>
     </div>
-  </main>
+  </div>
 </template>
 
 <style scoped>

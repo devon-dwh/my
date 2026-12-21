@@ -3,7 +3,7 @@ import {
   optionsResponse,
   type Env,
 } from "../../_shared/shortlinks";
-import { isMediaGenerateEnabled, resolveMediaApiKey } from "../../_shared/media";
+import { resolveMediaApiKey } from "../../_shared/media";
 
 const MEDIA_API_BASE = "https://newapi.prorisehub.com";
 const UPSTREAM_TIMEOUT_MS = 300_000;
@@ -52,9 +52,11 @@ interface UpstreamImageResponse {
 }
 
 const hashCooldown = async (request: Request, env: Env) => {
+  const clientIp = request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ||
+    "unknown-ip";
   const source = [
-    request.headers.get("CF-Connecting-IP") || "unknown-ip",
-    request.headers.get("User-Agent") || "unknown-agent",
+    clientIp,
     env.STATS_SALT || env.ADMIN_PASSWORD || "image-generate",
   ].join("|");
   const data = new TextEncoder().encode(source);

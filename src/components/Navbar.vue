@@ -2,6 +2,8 @@
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
+defineOptions({ name: "SiteNavbar" });
+
 const isScrolled = ref(false);
 const isMenuOpen = ref(false);
 const route = useRoute();

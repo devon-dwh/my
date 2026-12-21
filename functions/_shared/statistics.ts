@@ -407,6 +407,19 @@ export const recordAccessLog = async (
   return entry;
 };
 
+const maskIp = (ip: string): string => {
+  if (!ip) return "";
+  if (ip.includes(".")) {
+    const parts = ip.split(".");
+    if (parts.length === 4) return `${parts[0]}.${parts[1]}.*.*`;
+  }
+  if (ip.includes(":")) {
+    const parts = ip.split(":");
+    return `${parts.slice(0, 2).join(":")}:*:*`;
+  }
+  return "***";
+};
+
 export const getAccessAnalytics = (logs: AccessLogEntry[]): AccessAnalytics => {
   const countries = new Map<string, number>();
   const cities = new Map<string, { name: string; value: [number, number, number] }>();
@@ -461,7 +474,10 @@ export const getAccessAnalytics = (logs: AccessLogEntry[]): AccessAnalytics => {
       .slice(0, 8),
     hourly: [...hourly.entries()].map(([hour, value]) => ({ hour, value })),
     updatedAt: new Date().toISOString(),
-    recent: logs.slice(0, 50),
+    recent: logs.slice(0, 50).map((entry) => ({
+      ...entry,
+      ip: maskIp(entry.ip),
+    })),
   };
 };
 
@@ -478,29 +494,44 @@ const hashVisitor = async (request: Request, env: Env, visitorId: string) => {
 };
 
 export const recordVisit = async (request: Request, env: Env, visitorId: string, pagePath?: string) => {
+  await ensureSchema(env);
   const date = todayKey();
   const visitorHash = await hashVisitor(request, env, visitorId || "anonymous");
   const totalVisitorKey = `stats:visitor:${visitorHash}`;
   const dayVisitorKey = `stats:visitor-day:${date}:${visitorHash}`;
-  const [globalStats, dayStats, totalSeen, daySeen] = await Promise.all([
-    getGlobalStats(env),
-    getDayStats(env, date),
+  const [totalSeen, daySeen] = await Promise.all([
     env.MY_KV.get(totalVisitorKey),
     env.MY_KV.get(dayVisitorKey),
   ]);
 
   const now = new Date().toISOString();
-  globalStats.totalVisitors += 1;
-  dayStats.visitors += 1;
-  globalStats.updatedAt = now;
-  dayStats.updatedAt = now;
+  const startedAt = env.SITE_STARTED_AT || now;
+  const totalInc = totalSeen ? 0 : 1;
+  const dayInc = daySeen ? 0 : 1;
 
   await Promise.all([
-    putGlobalStats(env, globalStats),
-    putDayStats(env, dayStats),
+    env.DB.prepare(`
+      INSERT INTO stats_global (id, total_visitors, started_at, updated_at)
+      VALUES (1, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        total_visitors = stats_global.total_visitors + excluded.total_visitors,
+        updated_at = excluded.updated_at
+    `).bind(totalInc, startedAt, now).run(),
+    env.DB.prepare(`
+      INSERT INTO stats_day (date, visitors, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(date) DO UPDATE SET
+        visitors = stats_day.visitors + excluded.visitors,
+        updated_at = excluded.updated_at
+    `).bind(date, dayInc, now).run(),
     recordAccessLog(request, env, 200, pagePath),
     totalSeen ? Promise.resolve() : env.MY_KV.put(totalVisitorKey, "1"),
     daySeen ? Promise.resolve() : env.MY_KV.put(dayVisitorKey, "1", { expirationTtl: 60 * 60 * 24 * 45 }),
+  ]);
+
+  const [globalStats, dayStats] = await Promise.all([
+    getGlobalStats(env),
+    getDayStats(env, date),
   ]);
 
   return {

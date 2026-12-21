@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 // Pages build configuration
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +9,7 @@ if (!fs.existsSync(distDir)) {
   fs.mkdirSync(distDir, { recursive: true });
 }
 
-// Copy necessary files to dist directory
+// Copy necessary Cloudflare Pages config files to dist directory
 const filesToCopy = [
   '_headers',
   '_routes.json'
@@ -17,13 +18,7 @@ const staleFiles = [
   '_redirects'
 ];
 
-// Copy files from public directory
-const publicFilesToCopy = [
-  'favicon.ico',
-  'placeholder-profile.jpg'
-];
-
-// Copy root files
+// Remove stale files
 staleFiles.forEach(file => {
   const target = path.join(distDir, file);
   if (fs.existsSync(target)) {
@@ -32,6 +27,7 @@ staleFiles.forEach(file => {
   }
 });
 
+// Copy root Cloudflare Pages config files
 filesToCopy.forEach(file => {
   const src = path.join(__dirname, file);
   const dest = path.join(distDir, file);
@@ -45,24 +41,6 @@ filesToCopy.forEach(file => {
     }
   } else {
     console.warn(`⚠ File ${file} not found, skipping`);
-  }
-});
-
-// Copy public files
-const publicDir = path.join(__dirname, 'public');
-publicFilesToCopy.forEach(file => {
-  const src = path.join(publicDir, file);
-  const dest = path.join(distDir, file);
-  
-  if (fs.existsSync(src)) {
-    try {
-      fs.copyFileSync(src, dest);
-      console.log(`✓ Copied public/${file} to dist directory`);
-    } catch (error) {
-      console.warn(`⚠ Failed to copy public/${file}: ${error.message}`);
-    }
-  } else {
-    console.warn(`⚠ File public/${file} not found, skipping`);
   }
 });
 

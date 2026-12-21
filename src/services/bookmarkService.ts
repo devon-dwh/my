@@ -1,4 +1,10 @@
-import { getApiBaseUrl, verifyAdminToken } from './adminAuthService'
+import {
+  clearAdminToken as clearSharedAdminToken,
+  getAdminToken as getSharedAdminToken,
+  getApiBaseUrl,
+  setAdminToken as setSharedAdminToken,
+  verifyAdminToken,
+} from './adminAuthService'
 
 // 书签服务 - 与数据 API 交互
 export interface Website {
@@ -30,7 +36,6 @@ export interface MessagesApiResponse {
 
 class BookmarkService {
   private baseUrl: string
-  private adminToken: string | null = null
 
   constructor() {
     // 在开发环境中使用完整URL，生产环境使用相对路径
@@ -39,22 +44,17 @@ class BookmarkService {
 
   // 设置管理员令牌
   setAdminToken(token: string) {
-    this.adminToken = token
-    localStorage.setItem('admin_token', token)
+    setSharedAdminToken(token)
   }
 
   // 获取管理员令牌
   getAdminToken(): string | null {
-    if (!this.adminToken) {
-      this.adminToken = localStorage.getItem('admin_token')
-    }
-    return this.adminToken
+    return getSharedAdminToken()
   }
 
   // 清除管理员令牌
   clearAdminToken() {
-    this.adminToken = null
-    localStorage.removeItem('admin_token')
+    clearSharedAdminToken()
   }
 
   // 获取请求头
@@ -75,7 +75,7 @@ class BookmarkService {
     try {
       const data = await response.json()
       return data
-    } catch (error) {
+    } catch {
       return {
         success: false,
         error: 'Failed to parse response'
@@ -226,7 +226,7 @@ class MessageService {
     try {
       const data = await response.json()
       return data
-    } catch (error) {
+    } catch {
       return {
         success: false,
         error: 'Failed to parse response'

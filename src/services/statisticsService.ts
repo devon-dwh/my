@@ -1,5 +1,5 @@
 // 统计服务 - 与数据 API 交互
-import { getApiBaseUrl } from './adminAuthService'
+import { getAdminToken, getApiBaseUrl } from './adminAuthService'
 
 export interface Statistics {
   totalVisitors: number
@@ -24,7 +24,7 @@ class StatisticsService {
   private baseUrl: string
   private visitorId: string | null = null
   private lastResponseTime: number = 0
-  private cache: Map<string, { data: any; timestamp: number }> = new Map()
+  private cache: Map<string, { data: unknown; timestamp: number }> = new Map()
   private readonly CACHE_DURATION = 5 * 60 * 1000 // 5分钟缓存
 
   constructor() {
@@ -105,7 +105,7 @@ class StatisticsService {
   }
 
   // 设置缓存数据
-  private setCacheData(key: string, data: any): void {
+  private setCacheData(key: string, data: unknown): void {
     this.cache.set(key, {
       data,
       timestamp: Date.now()
@@ -236,9 +236,14 @@ class StatisticsService {
   // 重置响应时间数据（清除历史数据）
   async resetResponseTimeData(): Promise<ApiResponse<{ message: string }>> {
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      }
+      const token = getAdminToken()
+      if (token) headers.Authorization = `Bearer ${token}`
       const response = await fetch(`${this.baseUrl}/api/statistics/reset-response-time`, {
         method: 'POST',
-        headers: this.getHeaders(),
+        headers,
       })
 
       return await this.handleResponse<{ message: string }>(response)

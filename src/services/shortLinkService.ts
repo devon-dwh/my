@@ -1,4 +1,10 @@
-import { getApiBaseUrl, verifyAdminToken } from './adminAuthService'
+import {
+  clearAdminToken as clearSharedAdminToken,
+  getAdminToken as getSharedAdminToken,
+  getApiBaseUrl,
+  setAdminToken as setSharedAdminToken,
+  verifyAdminToken,
+} from './adminAuthService'
 
 export type RiskStatus = 'safe' | 'warning' | 'blocked'
 
@@ -91,27 +97,21 @@ export interface ApiResponse<T> {
 
 class ShortLinkService {
   private baseUrl: string
-  private adminToken: string | null = null
 
   constructor() {
     this.baseUrl = getApiBaseUrl()
   }
 
   setAdminToken(token: string) {
-    this.adminToken = token
-    localStorage.setItem('shortlink_admin_token', token)
+    setSharedAdminToken(token)
   }
 
   getAdminToken(): string | null {
-    if (!this.adminToken) {
-      this.adminToken = localStorage.getItem('shortlink_admin_token')
-    }
-    return this.adminToken
+    return getSharedAdminToken()
   }
 
   clearAdminToken() {
-    this.adminToken = null
-    localStorage.removeItem('shortlink_admin_token')
+    clearSharedAdminToken()
   }
 
   private getHeaders(includeAuth = true): HeadersInit {

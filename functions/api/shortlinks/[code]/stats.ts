@@ -1,10 +1,10 @@
 import {
-  getDailyStats,
   getDateRange,
   getShortLink,
   getTotalStats,
   isValidCode,
   jsonResponse,
+  listDailyStatsRange,
   optionsResponse,
   requireAuth,
   type Env,
@@ -29,7 +29,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     const dates = getDateRange(days);
     const [total, dailyStats] = await Promise.all([
       getTotalStats(env, code),
-      Promise.all(dates.map((date) => getDailyStats(env, code, date))),
+      listDailyStatsRange(env, code, dates),
     ]);
 
     return jsonResponse({

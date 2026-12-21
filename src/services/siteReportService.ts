@@ -1,4 +1,10 @@
-import { getApiBaseUrl, verifyAdminToken } from './adminAuthService'
+import {
+  clearAdminToken as clearSharedAdminToken,
+  getAdminToken as getSharedAdminToken,
+  getApiBaseUrl,
+  setAdminToken as setSharedAdminToken,
+  verifyAdminToken,
+} from './adminAuthService'
 
 export interface ReportItem {
   name: string
@@ -49,21 +55,17 @@ export interface ApiResponse<T> {
 
 class SiteReportService {
   private baseUrl = getApiBaseUrl()
-  private token: string | null = null
 
   setAdminToken(token: string) {
-    this.token = token
-    localStorage.setItem('site_report_admin_token', token)
+    setSharedAdminToken(token)
   }
 
   getAdminToken(): string | null {
-    if (!this.token) this.token = localStorage.getItem('site_report_admin_token')
-    return this.token
+    return getSharedAdminToken()
   }
 
   clearAdminToken() {
-    this.token = null
-    localStorage.removeItem('site_report_admin_token')
+    clearSharedAdminToken()
   }
 
   private headers(): HeadersInit {
