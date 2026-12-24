@@ -36,8 +36,8 @@ const mapPoints = computed(() => {
       x: Math.min(95, Math.max(5, x)),
       y: Math.min(90, Math.max(10, y)),
       size: mapMode.value === "heatmap"
-        ? Math.max(24, Math.min(80, 20 + (value / maxValue) * 60))
-        : Math.max(8, Math.min(22, 6 + (value / maxValue) * 16)),
+        ? Math.max(24, Math.min(78, 20 + (value / maxValue) * 58))
+        : Math.max(8, Math.min(20, 6 + (value / maxValue) * 14)),
       opacity: mapMode.value === "heatmap"
         ? Math.max(0.24, Math.min(0.65, value / maxValue))
         : 0.9,
@@ -47,7 +47,6 @@ const mapPoints = computed(() => {
 
 const formatTime = (value: string) =>
   new Date(value).toLocaleString("zh-CN", {
-    year: "numeric",
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -66,7 +65,7 @@ const loadAnalytics = async () => {
   if (result.success && result.data) {
     analytics.value = result.data;
   } else {
-    error.value = result.error || "访问日志暂时不可用";
+    error.value = result.error || "加载失败";
   }
   loading.value = false;
 };
@@ -81,7 +80,7 @@ const authenticateReports = async () => {
     reportSummaries.value = result.data.reports;
     await loadReport(reportSummaries.value[0]?.date || today.value);
   } else {
-    reportError.value = result.error || "密码验证失败";
+    reportError.value = result.error || "验证失败";
   }
   reportLoading.value = false;
 };
@@ -89,7 +88,7 @@ const authenticateReports = async () => {
 const loadReportSummaries = async () => {
   const result = await siteReportService.getReportSummaries(14);
   if (result.success && result.data) reportSummaries.value = result.data.reports;
-  else reportError.value = result.error || "日报列表加载失败";
+  else reportError.value = result.error || "加载失败";
 };
 
 const loadReport = async (date: string) => {
@@ -98,7 +97,7 @@ const loadReport = async (date: string) => {
   reportError.value = null;
   const result = await siteReportService.getDailyReport(date);
   if (result.success && result.data) selectedReport.value = result.data;
-  else reportError.value = result.error || "日报加载失败";
+  else reportError.value = result.error || "加载失败";
   reportLoading.value = false;
 };
 
@@ -110,7 +109,7 @@ const regenerateReport = async () => {
     selectedReport.value = result.data;
     await loadReportSummaries();
   } else {
-    reportError.value = result.error || "日报刷新失败";
+    reportError.value = result.error || "刷新失败";
   }
   reportLoading.value = false;
 };
@@ -130,20 +129,19 @@ onMounted(() => {
   <div class="page-shell">
     <div class="container">
       <header class="page-head">
-        <div>
-          <h1 class="page-title">访问分析</h1>
-          <p class="page-lead">实时追踪站点访问记录、国家与城市分布、24 小时流量走势与每日归档报表。</p>
+        <div class="page-title-group">
+          <h1 class="page-title">访问</h1>
+          <span v-if="analytics" class="page-meta tabular">{{ analytics.total }}</span>
         </div>
         <div class="page-actions">
-          <button class="btn btn-secondary" type="button" :disabled="loading" @click="loadAnalytics">
-            {{ loading ? "刷新中…" : "刷新数据" }}
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="loadAnalytics">
+            {{ loading ? "刷新中…" : "刷新" }}
           </button>
         </div>
       </header>
 
       <div v-if="loading" class="state-box surface">
         <div class="spinner" />
-        <p>正在读取访问日志…</p>
       </div>
 
       <div v-else-if="error" class="alert" role="alert">
@@ -153,19 +151,19 @@ onMounted(() => {
       <div v-else-if="analytics" class="analytics-stack">
         <dl class="metric-strip">
           <div class="metric-cell">
-            <dt class="metric-label">最近样本</dt>
+            <dt class="metric-label">样本</dt>
             <dd class="metric-value">{{ analytics.total }}</dd>
           </div>
           <div class="metric-cell">
-            <dt class="metric-label">国家 / 地区</dt>
+            <dt class="metric-label">地区</dt>
             <dd class="metric-value">{{ analytics.countries.length }}</dd>
           </div>
           <div class="metric-cell">
-            <dt class="metric-label">中国城市点位</dt>
+            <dt class="metric-label">中国城市</dt>
             <dd class="metric-value">{{ analytics.chinaCities.length }}</dd>
           </div>
           <div class="metric-cell">
-            <dt class="metric-label">活跃路径</dt>
+            <dt class="metric-label">路径</dt>
             <dd class="metric-value">{{ topPaths.length }}</dd>
           </div>
         </dl>
@@ -173,7 +171,7 @@ onMounted(() => {
         <div class="two-col">
           <section class="panel-box surface">
             <div class="panel-head">
-              <h2>国家与地区分布</h2>
+              <h2>地区分布</h2>
             </div>
             <ul v-if="topCountries.length" class="bar-list">
               <li v-for="item in topCountries" :key="item.name">
@@ -186,19 +184,19 @@ onMounted(() => {
                 </div>
               </li>
             </ul>
-            <p v-else class="empty-note">暂无国家分布数据</p>
+            <p v-else class="empty-note">暂无</p>
           </section>
 
           <section class="panel-box surface">
             <div class="panel-head">
-              <h2>24 小时访问分布</h2>
+              <h2>24 小时</h2>
             </div>
-            <div class="hour-chart" aria-label="24小时柱状图">
+            <div class="hour-chart" aria-label="24小时分布">
               <div
                 v-for="item in hourly"
                 :key="item.hour"
                 class="hour-col"
-                :title="`${item.hour}:00 · ${item.value} 次`"
+                :title="`${item.hour}:00 · ${item.value}`"
               >
                 <span class="hour-bar" :style="{ height: `${Math.max(4, (item.value / maxHourly) * 100)}%` }" />
                 <span v-if="Number(item.hour) % 6 === 0" class="hour-tick mono">{{ item.hour }}</span>
@@ -210,7 +208,7 @@ onMounted(() => {
         <div class="two-col">
           <section class="panel-box surface">
             <div class="panel-head">
-              <h2>中国城市坐标图</h2>
+              <h2>城市坐标</h2>
               <div class="segmented">
                 <button type="button" :class="{ active: mapMode === 'scatter' }" @click="mapMode = 'scatter'">散点</button>
                 <button type="button" :class="{ active: mapMode === 'heatmap' }" @click="mapMode = 'heatmap'">热力</button>
@@ -238,7 +236,7 @@ onMounted(() => {
                   :title="`${point.name} · ${point.value}`"
                 />
               </div>
-              <p v-if="!mapPoints.length" class="geo-empty">暂无中国城市访问点位</p>
+              <p v-if="!mapPoints.length" class="geo-empty">暂无点位</p>
             </div>
             <div v-if="mapPoints.length" class="geo-tags">
               <span v-for="point in mapPoints.slice(0, 8)" :key="point.name" class="badge mono tabular">
@@ -257,14 +255,14 @@ onMounted(() => {
                 <strong class="mono tabular">{{ item.value }}</strong>
               </li>
             </ul>
-            <p v-else class="empty-note">暂无路径数据</p>
+            <p v-else class="empty-note">暂无</p>
           </section>
         </div>
 
         <section class="panel-box surface">
           <div class="panel-head">
-            <h2>最近访问日志</h2>
-            <span class="badge mono tabular">最新 {{ recentLogs.length }} 条</span>
+            <h2>最近记录</h2>
+            <span class="badge mono tabular">{{ recentLogs.length }}</span>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -290,7 +288,7 @@ onMounted(() => {
                   </td>
                 </tr>
                 <tr v-if="!recentLogs.length">
-                  <td colspan="5" class="empty-cell">暂无访问记录</td>
+                  <td colspan="5" class="empty-cell">暂无</td>
                 </tr>
               </tbody>
             </table>
@@ -299,7 +297,7 @@ onMounted(() => {
 
         <section class="panel-box surface">
           <div class="panel-head">
-            <h2>每日站点日报</h2>
+            <h2>每日日报</h2>
             <button
               v-if="reportAuthenticated && selectedReport"
               class="btn btn-secondary btn-sm"
@@ -307,14 +305,14 @@ onMounted(() => {
               :disabled="reportLoading"
               @click="regenerateReport"
             >
-              {{ reportLoading ? "刷新中…" : "重新生成" }}
+              {{ reportLoading ? "刷新中…" : "重生成" }}
             </button>
           </div>
 
           <form v-if="!reportAuthenticated" class="report-auth" @submit.prevent="authenticateReports">
-            <input v-model="reportPassword" type="password" placeholder="输入管理员密码查看归档日报" />
+            <input v-model="reportPassword" type="password" placeholder="管理员密码" />
             <button class="btn" type="submit" :disabled="reportLoading || !reportPassword.trim()">
-              {{ reportLoading ? "验证中…" : "查看日报" }}
+              {{ reportLoading ? "验证中…" : "解锁" }}
             </button>
           </form>
 
@@ -342,55 +340,51 @@ onMounted(() => {
                   <dd class="metric-value">{{ selectedReport.visits }}</dd>
                 </div>
                 <div class="metric-cell">
-                  <dt class="metric-label">短链点击</dt>
+                  <dt class="metric-label">短链</dt>
                   <dd class="metric-value">{{ selectedReport.shortlinks.totalClicks }}</dd>
                 </div>
                 <div class="metric-cell">
-                  <dt class="metric-label">平均响应</dt>
+                  <dt class="metric-label">响应</dt>
                   <dd class="metric-value">{{ selectedReport.responseTime }}ms</dd>
                 </div>
               </dl>
 
               <div class="report-three">
                 <div>
-                  <h3>热门路径</h3>
+                  <h3>路径</h3>
                   <ul class="rank-rows">
                     <li v-for="item in selectedReport.topPaths" :key="item.name">
                       <span class="mono">{{ item.name }}</span>
                       <strong class="mono tabular">{{ item.value }}</strong>
                     </li>
-                    <li v-if="!selectedReport.topPaths.length" class="empty-note">暂无数据</li>
+                    <li v-if="!selectedReport.topPaths.length" class="empty-note">暂无</li>
                   </ul>
                 </div>
                 <div>
-                  <h3>国家 / 地区</h3>
+                  <h3>地区</h3>
                   <ul class="rank-rows">
                     <li v-for="item in selectedReport.countries" :key="item.name">
                       <span class="mono">{{ item.name }}</span>
                       <strong class="mono tabular">{{ item.value }}</strong>
                     </li>
-                    <li v-if="!selectedReport.countries.length" class="empty-note">暂无数据</li>
+                    <li v-if="!selectedReport.countries.length" class="empty-note">暂无</li>
                   </ul>
                 </div>
                 <div>
-                  <h3>短链排行</h3>
+                  <h3>短链</h3>
                   <ul class="rank-rows">
                     <li v-for="item in selectedReport.shortlinks.topLinks" :key="item.code">
                       <span>{{ item.name }}</span>
                       <strong class="mono tabular">{{ item.value }}</strong>
                     </li>
-                    <li v-if="!selectedReport.shortlinks.topLinks.length" class="empty-note">暂无数据</li>
+                    <li v-if="!selectedReport.shortlinks.topLinks.length" class="empty-note">暂无</li>
                   </ul>
                 </div>
               </div>
-
-              <p class="report-footnote tabular">
-                图库累计 {{ selectedReport.images.total }} 张（当日新增 {{ selectedReport.images.uploadedToday }} 张）；留言累计 {{ selectedReport.messages.total }} 条（当日新增 {{ selectedReport.messages.createdToday }} 条）。
-              </p>
             </div>
           </template>
 
-          <p v-if="reportError" class="auth-error report-err" role="alert">{{ reportError }}</p>
+          <p v-if="reportError" class="auth-error" role="alert">{{ reportError }}</p>
         </section>
       </div>
     </div>
@@ -400,7 +394,7 @@ onMounted(() => {
 <style scoped>
 .analytics-stack {
   display: grid;
-  gap: 20px;
+  gap: 16px;
 }
 
 .analytics-stack > .metric-strip {
@@ -410,13 +404,13 @@ onMounted(() => {
 .two-col {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 16px;
 }
 
 .panel-box {
-  padding: 22px 24px;
+  padding: 20px 22px;
   display: grid;
-  gap: 18px;
+  gap: 16px;
   align-content: start;
 }
 
@@ -429,27 +423,27 @@ onMounted(() => {
 }
 
 .panel-head h2 {
-  font-size: 1.04rem;
+  font-size: 1rem;
   font-weight: 700;
 }
 
 .bar-list {
   list-style: none;
   display: grid;
-  gap: 12px;
+  gap: 11px;
 }
 
 .bar-label {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   margin-bottom: 5px;
 }
 
 .bar-track {
   height: 6px;
-  border-radius: 3px;
+  border-radius: 999px;
   background-color: var(--bg-subtle);
   overflow: hidden;
 }
@@ -457,12 +451,12 @@ onMounted(() => {
 .bar-value {
   display: block;
   height: 100%;
-  background-color: var(--ink);
-  border-radius: 3px;
+  background-color: var(--accent);
+  border-radius: 999px;
 }
 
 .hour-chart {
-  height: 170px;
+  height: 164px;
   display: grid;
   grid-template-columns: repeat(24, minmax(0, 1fr));
   align-items: end;
@@ -480,7 +474,7 @@ onMounted(() => {
 .hour-bar {
   width: 100%;
   background-color: var(--accent);
-  border-radius: 2px 2px 0 0;
+  border-radius: 3px 3px 0 0;
 }
 
 .hour-tick {
@@ -488,22 +482,22 @@ onMounted(() => {
   bottom: -20px;
   left: 0;
   color: var(--ink-muted);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
 }
 
 .segmented {
   display: inline-flex;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: 999px;
   background-color: var(--bg-subtle);
 }
 
 .segmented button {
-  padding: 4px 10px;
-  border-radius: 3px;
+  padding: 4px 11px;
+  border-radius: 999px;
   color: var(--ink-secondary);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 500;
 }
 
@@ -516,7 +510,7 @@ onMounted(() => {
 
 .geo-plot {
   position: relative;
-  height: 240px;
+  height: 230px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background-color: var(--bg);
@@ -563,7 +557,7 @@ onMounted(() => {
   display: grid;
   place-items: center;
   color: var(--ink-muted);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
 
 .geo-tags {
@@ -582,9 +576,9 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 0;
+  padding: 9px 0;
   border-bottom: 1px solid var(--border);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   color: var(--ink-secondary);
 }
 
@@ -602,9 +596,9 @@ onMounted(() => {
 
 .data-table {
   width: 100%;
-  min-width: 680px;
+  min-width: 660px;
   border-collapse: collapse;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   text-align: left;
 }
 
@@ -614,7 +608,7 @@ onMounted(() => {
   border-bottom: 1px solid var(--border);
   color: var(--ink-muted);
   font-weight: 600;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
 }
 
 .data-table td {
@@ -635,14 +629,14 @@ onMounted(() => {
 .empty-cell,
 .empty-note {
   color: var(--ink-muted);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   text-align: center;
-  padding: 20px 0;
+  padding: 18px 0;
 }
 
 .report-auth {
   display: grid;
-  grid-template-columns: minmax(0, 340px) auto;
+  grid-template-columns: minmax(0, 300px) auto;
   gap: 10px;
   justify-content: start;
 }
@@ -655,7 +649,7 @@ onMounted(() => {
 
 .report-content {
   display: grid;
-  gap: 20px;
+  gap: 18px;
 }
 
 .report-strip {
@@ -665,22 +659,13 @@ onMounted(() => {
 .report-three {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: 18px;
 }
 
 .report-three h3 {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
   margin-bottom: 8px;
-}
-
-.report-footnote {
-  color: var(--ink-muted);
-  font-size: 0.82rem;
-}
-
-.report-err {
-  margin-top: 4px;
 }
 
 @media (max-width: 860px) {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { onSpotlightMove } from "../composables/useSpotlight";
 import { bookmarkService, type Website } from "../services/bookmarkService";
 
 const isAuthenticated = ref(false);
@@ -17,7 +18,7 @@ const formData = ref({
   url: "",
   icon: "LK",
   category: "",
-  color: "#d9381e",
+  color: "#2f55ff",
 });
 
 const categories = ["开发工具", "系统工具", "效率工具", "设计工具", "学习资源", "娱乐", "其他"];
@@ -27,7 +28,7 @@ const isFormValid = computed(() =>
 
 const authenticate = async () => {
   if (!password.value.trim()) {
-    error.value = "请输入管理员密码";
+    error.value = "请输入密码";
     return;
   }
   loading.value = true;
@@ -42,7 +43,7 @@ const authenticate = async () => {
       error.value = "密码错误";
     }
   } catch {
-    error.value = "登录失败，请稍后再试。";
+    error.value = "登录失败";
   } finally {
     loading.value = false;
   }
@@ -53,16 +54,16 @@ const loadWebsites = async () => {
   try {
     const result = await bookmarkService.getAllBookmarks();
     websites.value = result.success && result.data ? result.data : [];
-    if (!result.success) error.value = result.error || "收藏列表加载失败。";
+    if (!result.success) error.value = result.error || "加载失败";
   } catch {
-    error.value = "收藏列表加载失败。";
+    error.value = "加载失败";
   } finally {
     loading.value = false;
   }
 };
 
 const resetForm = () => {
-  formData.value = { name: "", description: "", url: "", icon: "LK", category: "", color: "#d9381e" };
+  formData.value = { name: "", description: "", url: "", icon: "LK", category: "", color: "#2f55ff" };
   editingWebsite.value = null;
   showAddForm.value = false;
 };
@@ -79,7 +80,7 @@ const showEdit = (website: Website) => {
     url: website.url,
     icon: website.icon,
     category: website.category,
-    color: website.color || "#d9381e",
+    color: website.color || "#2f55ff",
   };
   editingWebsite.value = website;
   showAddForm.value = true;
@@ -90,7 +91,7 @@ const submitForm = async () => {
   try {
     new URL(formData.value.url);
   } catch {
-    error.value = "请输入有效 URL";
+    error.value = "无效 URL";
     return;
   }
   loading.value = true;
@@ -100,32 +101,32 @@ const submitForm = async () => {
       ? await bookmarkService.updateBookmark(editingWebsite.value.id, formData.value)
       : await bookmarkService.addBookmark(formData.value);
     if (result.success) {
-      notice.value = editingWebsite.value ? "收藏已更新" : "收藏已添加";
+      notice.value = editingWebsite.value ? "已更新" : "已添加";
       await loadWebsites();
       resetForm();
     } else {
-      error.value = result.error || "收藏保存失败。";
+      error.value = result.error || "保存失败";
     }
   } catch {
-    error.value = "收藏保存失败。";
+    error.value = "保存失败";
   } finally {
     loading.value = false;
   }
 };
 
 const deleteWebsite = async (website: Website) => {
-  if (!confirm(`确定删除 ${website.name}？`)) return;
+  if (!confirm(`删除 ${website.name}？`)) return;
   loading.value = true;
   try {
     const result = await bookmarkService.deleteBookmark(website.id);
     if (result.success) {
-      notice.value = "收藏已删除";
+      notice.value = "已删除";
       await loadWebsites();
     } else {
-      error.value = result.error || "收藏删除失败。";
+      error.value = result.error || "删除失败";
     }
   } catch {
-    error.value = "收藏删除失败。";
+    error.value = "删除失败";
   } finally {
     loading.value = false;
   }
@@ -153,32 +154,28 @@ onMounted(() => {
   <div class="page-shell">
     <div class="container">
       <section v-if="!isAuthenticated" class="auth-gate">
-        <div>
-          <h1 class="page-title">收藏后台</h1>
-          <p class="page-lead">维护网站收藏目录，新增、修改或清理站点入口。</p>
-        </div>
         <form class="auth-card surface" @submit.prevent="authenticate">
-          <h2>管理员登录</h2>
+          <h1>后台</h1>
           <label class="field">
-            <span class="field-label">管理员密码</span>
-            <input v-model="password" type="password" autocomplete="current-password" placeholder="输入密码" :disabled="loading" />
+            <span class="field-label">密码</span>
+            <input v-model="password" type="password" autocomplete="current-password" placeholder="输入访问密码" :disabled="loading" />
           </label>
           <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
           <button class="btn" type="submit" :disabled="loading || !password.trim()">
-            {{ loading ? "验证中…" : "登录" }}
+            {{ loading ? "验证中…" : "解锁" }}
           </button>
         </form>
       </section>
 
       <template v-else>
         <header class="page-head">
-          <div>
-            <h1 class="page-title">收藏后台</h1>
-            <p class="page-lead">共维护 {{ websites.length }} 条收藏记录。</p>
+          <div class="page-title-group">
+            <h1 class="page-title">后台</h1>
+            <span class="page-meta tabular">{{ websites.length }}</span>
           </div>
           <div class="page-actions">
-            <button class="btn" type="button" @click="showAdd">添加收藏</button>
-            <button class="btn btn-secondary" type="button" @click="logout">退出</button>
+            <button class="btn" type="button" @click="showAdd">添加</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="logout">退出</button>
           </div>
         </header>
 
@@ -194,11 +191,15 @@ onMounted(() => {
 
         <div v-if="loading && !showAddForm" class="state-box surface">
           <div class="spinner" />
-          <p>正在加载收藏…</p>
         </div>
 
-        <section v-else-if="websites.length" class="admin-list">
-          <article v-for="website in websites" :key="website.id" class="admin-row">
+        <section v-else-if="websites.length" class="admin-grid">
+          <article
+            v-for="website in websites"
+            :key="website.id"
+            class="admin-card spotlight-card"
+            @pointermove="onSpotlightMove"
+          >
             <div class="row-main">
               <span class="site-mark mono">{{ (website.icon || website.name.slice(0, 2)).slice(0, 2).toUpperCase() }}</span>
               <div class="row-copy">
@@ -219,7 +220,7 @@ onMounted(() => {
         </section>
 
         <div v-else class="state-box surface">
-          <p>暂无收藏记录，点击右上角添加第一条。</p>
+          <p>暂无记录</p>
         </div>
       </template>
     </div>
@@ -239,14 +240,14 @@ onMounted(() => {
                 <input v-model="formData.name" required placeholder="GitHub" />
               </label>
               <label class="field">
-                <span class="field-label">缩写图标</span>
+                <span class="field-label">缩写</span>
                 <input v-model="formData.icon" maxlength="2" placeholder="GH" />
               </label>
             </div>
 
             <label class="field">
               <span class="field-label">描述</span>
-              <textarea v-model="formData.description" required rows="3" placeholder="简短描述站点用途" />
+              <textarea v-model="formData.description" required rows="3" placeholder="简短描述" />
             </label>
 
             <label class="field">
@@ -263,7 +264,7 @@ onMounted(() => {
                 </select>
               </label>
               <label class="field">
-                <span class="field-label">标识色</span>
+                <span class="field-label">色标</span>
                 <input v-model="formData.color" class="color-input" type="color" />
               </label>
             </div>
@@ -282,21 +283,17 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.admin-list {
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+.admin-grid {
+  display: grid;
+  gap: 12px;
 }
 
-.admin-row {
+.admin-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 18px 8px;
-}
-
-.admin-row + .admin-row {
-  border-top: 1px solid var(--border);
+  padding: 18px 20px;
 }
 
 .row-main {
@@ -307,8 +304,8 @@ onMounted(() => {
 }
 
 .site-mark {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -316,7 +313,7 @@ onMounted(() => {
   border-radius: var(--radius-xs);
   background-color: var(--bg-subtle);
   color: var(--ink);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
 }
 
@@ -332,21 +329,21 @@ onMounted(() => {
 }
 
 .row-title h2 {
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-weight: 700;
 }
 
 .row-copy p {
   margin-top: 4px;
   color: var(--ink-secondary);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
 }
 
 .row-url {
   display: inline-block;
   margin-top: 4px;
   color: var(--ink-muted);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   word-break: break-all;
 }
 
@@ -378,7 +375,7 @@ onMounted(() => {
 }
 
 @media (max-width: 720px) {
-  .admin-row {
+  .admin-card {
     flex-direction: column;
     align-items: flex-start;
   }

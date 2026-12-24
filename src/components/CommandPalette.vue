@@ -18,40 +18,38 @@ interface CommandItem {
   label: string;
   hint: string;
   group: string;
-  action: () => void;
+  action: (event?: MouseEvent) => void;
 }
 
 const commands = computed<CommandItem[]>(() => [
   { id: "home", label: "首页", hint: "/", group: "页面", action: () => router.push("/") },
-  { id: "messages", label: "留言墙", hint: "/messages", group: "页面", action: () => router.push("/messages") },
-  { id: "generate", label: "AI 生图工作室", hint: "/generate-image", group: "工作台", action: () => router.push("/generate-image") },
-  { id: "image", label: "图片空间", hint: "/image", group: "工作台", action: () => router.push("/image") },
-  { id: "bookmarks", label: "网站收藏", hint: "/bookmarks", group: "工作台", action: () => router.push("/bookmarks") },
-  { id: "links", label: "短链中心", hint: "/links", group: "工作台", action: () => router.push("/links") },
-  { id: "apikeys", label: "API 密钥管理", hint: "/apikeys", group: "工作台", action: () => router.push("/apikeys") },
-  { id: "visits", label: "访问分析与日报", hint: "/visits", group: "工作台", action: () => router.push("/visits") },
-  { id: "tutorial", label: "技术笔记", hint: "/tutorial", group: "工作台", action: () => router.push("/tutorial") },
-  { id: "admin", label: "收藏后台", hint: "/admin", group: "工作台", action: () => router.push("/admin") },
+  { id: "image", label: "图片", hint: "/image", group: "空间", action: () => router.push("/image") },
+  { id: "bookmarks", label: "收藏", hint: "/bookmarks", group: "空间", action: () => router.push("/bookmarks") },
+  { id: "links", label: "短链", hint: "/links", group: "空间", action: () => router.push("/links") },
+  { id: "apikeys", label: "密钥", hint: "/apikeys", group: "空间", action: () => router.push("/apikeys") },
+  { id: "visits", label: "访问", hint: "/visits", group: "空间", action: () => router.push("/visits") },
+  { id: "messages", label: "留言", hint: "/messages", group: "空间", action: () => router.push("/messages") },
+  { id: "admin", label: "后台", hint: "/admin", group: "空间", action: () => router.push("/admin") },
   {
     id: "qq",
     label: "QQ群解析",
     hint: "qq.jisoolove.top",
-    group: "外部项目",
+    group: "外部",
     action: () => window.open("https://qq.jisoolove.top", "_blank", "noopener,noreferrer"),
   },
   {
     id: "remind",
     label: "提醒中心",
     hint: "remind.jisoolove.top",
-    group: "外部项目",
+    group: "外部",
     action: () => window.open("https://remind.jisoolove.top", "_blank", "noopener,noreferrer"),
   },
   {
     id: "theme",
-    label: theme.value === "dark" ? "切换到浅色模式" : "切换到深色模式",
+    label: theme.value === "dark" ? "切换到白昼" : "切换到夜间",
     hint: "Theme",
     group: "外观",
-    action: () => toggleTheme(),
+    action: (e) => toggleTheme(e),
   },
 ]);
 
@@ -66,10 +64,10 @@ const filtered = computed(() => {
   );
 });
 
-const run = (item?: CommandItem) => {
+const run = (item?: CommandItem, event?: MouseEvent) => {
   if (!item) return;
-  item.action();
   emit("close");
+  item.action(event);
 };
 
 const onKeydown = (event: KeyboardEvent) => {
@@ -128,7 +126,7 @@ watch(filtered, () => {
             ref="inputRef"
             v-model="query"
             type="text"
-            placeholder="输入页面名称、工具或切换主题..."
+            placeholder="跳转空间或切换主题…"
             aria-label="搜索命令"
           />
           <kbd class="mono">ESC</kbd>
@@ -144,7 +142,7 @@ watch(filtered, () => {
             role="option"
             :aria-selected="index === activeIndex"
             @mouseenter="activeIndex = index"
-            @click="run(item)"
+            @click="run(item, $event)"
           >
             <span class="palette-item-main">
               <span class="palette-group">{{ item.group }}</span>
@@ -153,7 +151,7 @@ watch(filtered, () => {
             <span class="palette-hint mono">{{ item.hint }}</span>
           </button>
 
-          <p v-if="!filtered.length" class="palette-empty">没有匹配项</p>
+          <p v-if="!filtered.length" class="palette-empty">无匹配项</p>
         </div>
       </div>
     </div>
@@ -170,10 +168,11 @@ watch(filtered, () => {
   align-items: start;
   padding: min(14vh, 110px) 16px 24px;
   background-color: var(--backdrop);
+  backdrop-filter: blur(8px);
 }
 
 .palette-dialog {
-  width: min(540px, 100%);
+  width: min(500px, 100%);
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -210,16 +209,16 @@ watch(filtered, () => {
 
 .palette-search kbd {
   flex-shrink: 0;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: 999px;
   background-color: var(--bg-subtle);
   color: var(--ink-muted);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
 }
 
 .palette-list {
-  max-height: min(56vh, 380px);
+  max-height: min(56vh, 360px);
   overflow-y: auto;
   padding: 6px;
   display: grid;
@@ -251,37 +250,30 @@ watch(filtered, () => {
 
 .palette-group {
   flex-shrink: 0;
-  padding: 2px 6px;
-  border-radius: var(--radius-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
   background-color: var(--bg-subtle);
   border: 1px solid var(--border);
   color: var(--ink-muted);
-  font-size: 0.72rem;
-}
-
-.palette-item.active .palette-group {
-  border-color: var(--border-strong);
+  font-size: 0.7rem;
 }
 
 .palette-item strong {
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .palette-hint {
   flex-shrink: 0;
   color: var(--ink-muted);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
 }
 
 .palette-empty {
-  padding: 28px 16px;
+  padding: 24px 16px;
   text-align: center;
   color: var(--ink-muted);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
 </style>

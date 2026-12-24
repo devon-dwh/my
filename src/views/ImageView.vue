@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { onSpotlightMove } from "../composables/useSpotlight";
 import imageService, { type GalleryImage } from "../services/imageService";
 
 interface GalleryItem {
@@ -17,9 +18,9 @@ const notice = ref<string | null>(null);
 const remoteImages = ref<GalleryImage[]>([]);
 const adminToken = ref(imageService.getAdminToken() || "");
 const isAuthenticated = ref(false);
-const authChecked = ref(false);
 const authenticating = ref(false);
 const adminOpen = ref(false);
+const previewImage = ref<GalleryItem | null>(null);
 const deletingImage = ref<GalleryImage | null>(null);
 const uploading = ref(false);
 const deleting = ref(false);
@@ -46,7 +47,7 @@ const loadImages = async () => {
     remoteImages.value = result.data.images;
   } else {
     remoteImages.value = [];
-    error.value = result.error === "Unauthorized" ? "登录已失效，请重新验证" : result.error || "图库暂时不可用";
+    error.value = result.error === "Unauthorized" ? "登录已失效" : result.error || "加载失败";
     if (result.error === "Unauthorized") {
       imageService.clearAdminToken();
       isAuthenticated.value = false;
@@ -59,7 +60,7 @@ const loadImages = async () => {
 const authenticate = async () => {
   const token = adminToken.value.trim();
   if (!token) {
-    error.value = "请输入访问密码";
+    error.value = "请输入密码";
     return;
   }
 
@@ -76,7 +77,6 @@ const authenticate = async () => {
     error.value = result.error === "Unauthorized" ? "密码错误" : result.error || "验证失败";
   }
   authenticating.value = false;
-  authChecked.value = true;
 };
 
 const logout = () => {
@@ -103,13 +103,13 @@ const uploadImage = async () => {
   error.value = null;
   const result = await imageService.uploadImage(uploadFile.value, uploadForm.value);
   if (result.success) {
-    notice.value = "图片已上传";
+    notice.value = "已上传";
     uploadFile.value = null;
     uploadForm.value = { title: "", alt: "", tone: "图片存储" };
     adminOpen.value = false;
     await loadImages();
   } else {
-    error.value = result.error || "图片上传失败";
+    error.value = result.error || "上传失败";
   }
   uploading.value = false;
 };
@@ -117,18 +117,10 @@ const uploadImage = async () => {
 const copyUrl = async (url: string) => {
   try {
     await navigator.clipboard.writeText(url);
-    notice.value = "图片直链已复制";
+    notice.value = "直链已复制";
   } catch {
-    error.value = "复制失败，请检查浏览器剪贴板权限";
+    error.value = "复制失败";
   }
-};
-
-const showDelete = (image: GalleryImage) => {
-  deletingImage.value = image;
-};
-
-const closeDelete = () => {
-  deletingImage.value = null;
 };
 
 const deleteImage = async () => {
@@ -137,18 +129,31 @@ const deleteImage = async () => {
   error.value = null;
   const result = await imageService.deleteImage(deletingImage.value.id);
   if (result.success) {
-    notice.value = "图片已删除";
-    closeDelete();
+    notice.value = "已删除";
+    if (previewImage.value?.id === deletingImage.value.id) previewImage.value = null;
+    deletingImage.value = null;
     await loadImages();
   } else {
-    error.value = result.error || "图片删除失败";
+    error.value = result.error || "删除失败";
   }
   deleting.value = false;
 };
 
+const onKeydown = (event: KeyboardEvent) => {
+  if (event.key === "Escape") {
+    previewImage.value = null;
+    adminOpen.value = false;
+    deletingImage.value = null;
+  }
+};
+
 onMounted(async () => {
+  window.addEventListener("keydown", onKeydown);
   if (adminToken.value.trim()) await authenticate();
-  else authChecked.value = true;
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", onKeydown);
 });
 </script>
 
@@ -156,42 +161,37 @@ onMounted(async () => {
   <div class="page-shell">
     <div class="container">
       <section v-if="!isAuthenticated" class="auth-gate">
-        <div>
-          <h1 class="page-title">图片空间</h1>
-          <p class="page-lead">验证后进入 R2 私有图库，上传、复制直链或清理属于 Devon 的影像素材。</p>
-        </div>
         <form class="auth-card surface" @submit.prevent="authenticate">
-          <h2>进入图片空间</h2>
+          <h1>图片</h1>
           <label class="field">
-            <span class="field-label">管理员密码</span>
+            <span class="field-label">密码</span>
             <input
               v-model="adminToken"
               type="password"
-              placeholder="输入密码"
+              placeholder="输入访问密码"
               :disabled="authenticating"
               autocomplete="current-password"
             />
           </label>
-          <p v-if="!authChecked && authenticating" class="field-hint">正在验证已保存凭据…</p>
           <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
           <button class="btn" type="submit" :disabled="authenticating || !adminToken.trim()">
-            {{ authenticating ? "验证中…" : "解锁图库" }}
+            {{ authenticating ? "验证中…" : "解锁" }}
           </button>
         </form>
       </section>
 
       <template v-else>
         <header class="page-head">
-          <div>
-            <h1 class="page-title">图片空间</h1>
-            <p class="page-lead">托管于 Cloudflare R2，共 {{ images.length }} 张图片。</p>
+          <div class="page-title-group">
+            <h1 class="page-title">图片</h1>
+            <span class="page-meta tabular">{{ images.length }}</span>
           </div>
           <div class="page-actions">
-            <button class="btn" type="button" @click="adminOpen = true">上传图片</button>
-            <button class="btn btn-secondary" type="button" :disabled="loading" @click="loadImages">
+            <button class="btn" type="button" @click="adminOpen = true">上传</button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="loadImages">
               {{ loading ? "同步中…" : "刷新" }}
             </button>
-            <button class="btn btn-ghost" type="button" @click="logout">退出</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="logout">退出</button>
           </div>
         </header>
 
@@ -207,33 +207,54 @@ onMounted(async () => {
 
         <div v-if="loading" class="state-box surface">
           <div class="spinner" />
-          <p>正在同步图库…</p>
         </div>
 
         <div v-else-if="images.length" class="gallery-grid">
-          <figure v-for="image in images" :key="image.id" class="gallery-item surface">
-            <div class="gallery-frame">
+          <figure
+            v-for="image in images"
+            :key="image.id"
+            class="gallery-item spotlight-card"
+            @pointermove="onSpotlightMove"
+          >
+            <button class="gallery-frame" type="button" @click="previewImage = image">
               <img :src="image.src" :alt="image.alt" loading="lazy" />
-            </div>
+            </button>
             <figcaption class="gallery-caption">
               <div class="caption-info">
                 <strong>{{ image.title }}</strong>
                 <span class="badge">{{ image.tone }}</span>
               </div>
               <div class="caption-actions">
-                <button class="btn btn-ghost btn-sm" type="button" @click="copyUrl(image.src)">复制链接</button>
-                <button class="btn btn-danger btn-sm" type="button" @click="showDelete(image.remote)">删除</button>
+                <button class="btn btn-ghost btn-sm" type="button" @click="copyUrl(image.src)">复制</button>
+                <button class="btn btn-danger btn-sm" type="button" @click="deletingImage = image.remote">删除</button>
               </div>
             </figcaption>
           </figure>
         </div>
 
         <div v-else class="state-box surface">
-          <p>图库为空，点击右上角上传第一张图片。</p>
+          <p>暂无图片</p>
         </div>
       </template>
     </div>
 
+    <!-- Lightbox Preview -->
+    <Teleport to="body">
+      <div v-if="previewImage" class="modal-backdrop" @click="previewImage = null">
+        <div class="lightbox-card" role="dialog" aria-modal="true" @click.stop>
+          <img :src="previewImage.src" :alt="previewImage.alt" />
+          <div class="lightbox-bar">
+            <strong>{{ previewImage.title }}</strong>
+            <div class="lightbox-actions">
+              <button class="btn btn-secondary btn-sm" type="button" @click="copyUrl(previewImage.src)">复制直链</button>
+              <button class="btn btn-ghost btn-sm" type="button" @click="previewImage = null">关闭</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- Upload Modal -->
     <Teleport to="body">
       <div v-if="adminOpen" class="modal-backdrop" @click="adminOpen = false">
         <form class="modal-card" role="dialog" aria-modal="true" @click.stop @submit.prevent="uploadImage">
@@ -241,59 +262,47 @@ onMounted(async () => {
             <h2>上传图片</h2>
             <button class="btn btn-ghost btn-sm" type="button" @click="adminOpen = false">关闭</button>
           </div>
-
           <div class="modal-body">
             <div class="field">
-              <span class="field-label">图片文件</span>
+              <span class="field-label">文件</span>
               <input id="gallery-file" class="sr-file" type="file" accept="image/*" required @change="selectFile" />
               <label class="file-drop" for="gallery-file">
-                <span>{{ uploadFile ? uploadFile.name : "选择 JPG / PNG / WebP / GIF / AVIF 图片" }}</span>
-                <span class="btn btn-secondary btn-sm">浏览文件</span>
+                <span>{{ uploadFile ? uploadFile.name : "选择图片" }}</span>
+                <span class="btn btn-secondary btn-sm">浏览</span>
               </label>
             </div>
-
             <label class="field">
               <span class="field-label">标题</span>
-              <input v-model="uploadForm.title" placeholder="图片标题" />
+              <input v-model="uploadForm.title" placeholder="标题" />
             </label>
-
-            <label class="field">
-              <span class="field-label">替代文本</span>
-              <input v-model="uploadForm.alt" placeholder="用于无障碍和加载失败展示" />
-            </label>
-
             <label class="field">
               <span class="field-label">标签</span>
               <input v-model="uploadForm.tone" placeholder="图片存储" />
             </label>
           </div>
-
           <div class="modal-foot">
             <button class="btn btn-secondary" type="button" @click="adminOpen = false">取消</button>
             <button class="btn" type="submit" :disabled="uploading || !uploadFile">
-              {{ uploading ? "上传中…" : "开始上传" }}
+              {{ uploading ? "上传中…" : "上传" }}
             </button>
           </div>
         </form>
       </div>
     </Teleport>
 
+    <!-- Delete Modal -->
     <Teleport to="body">
-      <div v-if="deletingImage" class="modal-backdrop" @click="closeDelete">
+      <div v-if="deletingImage" class="modal-backdrop" @click="deletingImage = null">
         <form class="modal-card delete-dialog" role="dialog" aria-modal="true" @click.stop @submit.prevent="deleteImage">
           <div class="modal-head">
             <h2>删除图片</h2>
-            <button class="btn btn-ghost btn-sm" type="button" @click="closeDelete">关闭</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="deletingImage = null">关闭</button>
           </div>
-
           <div class="modal-body">
-            <p class="delete-copy">
-              确认删除「{{ deletingImage.title }}」？此操作会同时移除 R2 对象存储中的原始文件，无法恢复。
-            </p>
+            <p class="delete-copy">确认删除「{{ deletingImage.title }}」？</p>
           </div>
-
           <div class="modal-foot">
-            <button class="btn btn-secondary" type="button" @click="closeDelete">取消</button>
+            <button class="btn btn-secondary" type="button" @click="deletingImage = null">取消</button>
             <button class="btn btn-danger" type="submit" :disabled="deleting">
               {{ deleting ? "删除中…" : "确认删除" }}
             </button>
@@ -308,7 +317,7 @@ onMounted(async () => {
 .gallery-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: 16px;
 }
 
 .gallery-item {
@@ -318,21 +327,28 @@ onMounted(async () => {
 }
 
 .gallery-frame {
+  width: 100%;
   aspect-ratio: 4 / 3;
   background-color: var(--bg-subtle);
   border-bottom: 1px solid var(--border);
   overflow: hidden;
+  cursor: zoom-in;
 }
 
 .gallery-frame img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 520ms var(--ease-out);
+}
+
+.gallery-item:hover .gallery-frame img {
+  transform: scale(1.03);
 }
 
 .gallery-caption {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   padding: 14px 16px;
 }
 
@@ -345,7 +361,7 @@ onMounted(async () => {
 }
 
 .caption-info strong {
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 600;
   color: var(--ink);
   overflow: hidden;
@@ -358,6 +374,41 @@ onMounted(async () => {
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+}
+
+.lightbox-card {
+  width: min(920px, 100%);
+  max-height: 90dvh;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-modal);
+}
+
+.lightbox-card img {
+  width: 100%;
+  height: 100%;
+  max-height: 78dvh;
+  object-fit: contain;
+  background-color: var(--bg);
+}
+
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .sr-file {
@@ -373,13 +424,13 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 52px;
+  min-height: 50px;
   padding: 8px 12px;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
   color: var(--ink-secondary);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   cursor: pointer;
 }
 
@@ -390,12 +441,12 @@ onMounted(async () => {
 }
 
 .delete-dialog {
-  width: min(440px, 100%);
+  width: min(400px, 100%);
 }
 
 .delete-copy {
   color: var(--ink-secondary);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
 }
 
 @media (max-width: 960px) {

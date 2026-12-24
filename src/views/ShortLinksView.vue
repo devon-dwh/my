@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { onSpotlightMove } from "../composables/useSpotlight";
 import shortLinkService, {
   type LinkRiskAssessment,
   type ShortLinkDailyStats,
@@ -51,10 +52,8 @@ const maxDailyClicks = computed(() =>
   Math.max(1, ...(selectedStats.value?.days.map((day) => day.clicks) ?? [1])),
 );
 
-const statusBadge = (link: ShortLinkSummary) => {
-  const status = shortLinkService.statusOf(link);
-  return status === "active" ? "badge-success" : "badge-danger";
-};
+const statusBadge = (link: ShortLinkSummary) =>
+  shortLinkService.statusOf(link) === "active" ? "badge-success" : "badge-danger";
 
 const riskBadge = (status?: string) => {
   if (status === "blocked") return "badge-danger";
@@ -64,7 +63,7 @@ const riskBadge = (status?: string) => {
 
 const authenticate = async () => {
   if (!password.value.trim()) {
-    error.value = "请输入管理员密码";
+    error.value = "请输入密码";
     return;
   }
 
@@ -93,7 +92,7 @@ const loadLinks = async () => {
       totals.value = result.data.totals;
       error.value = null;
     } else {
-      error.value = result.error || "短链列表加载失败";
+      error.value = result.error || "加载失败";
     }
   } finally {
     loading.value = false;
@@ -159,11 +158,11 @@ const submitForm = async () => {
   try {
     const url = new URL(formData.value.targetUrl.trim());
     if (url.protocol !== "http:" && url.protocol !== "https:") {
-      error.value = "目标 URL 只支持 http 或 https";
+      error.value = "目标 URL 仅支持 http / https";
       return;
     }
   } catch {
-    error.value = "请输入有效 URL";
+    error.value = "无效 URL";
     return;
   }
 
@@ -182,7 +181,7 @@ const submitForm = async () => {
     : await shortLinkService.createShortLink({ ...payload, code: formData.value.code?.trim() || undefined });
 
   if (result.success) {
-    notice.value = editingLink.value ? "短链已更新" : "短链已创建";
+    notice.value = editingLink.value ? "已更新" : "已创建";
     resetForm();
     await loadLinks();
   } else {
@@ -194,9 +193,9 @@ const submitForm = async () => {
 const copyShortUrl = async (link: ShortLinkSummary) => {
   try {
     await navigator.clipboard.writeText(link.shortUrl || shortLinkService.buildShortUrl(link.code));
-    notice.value = "短链已复制";
+    notice.value = "已复制";
   } catch {
-    error.value = "复制失败，请检查剪贴板权限";
+    error.value = "复制失败";
   }
 };
 
@@ -214,11 +213,11 @@ const showStats = async (link: ShortLinkSummary) => {
 };
 
 const deleteLink = async (link: ShortLinkSummary) => {
-  if (!confirm(`确定删除短链 ${link.code}？`)) return;
+  if (!confirm(`删除短链 ${link.code}？`)) return;
   loading.value = true;
   const result = await shortLinkService.deleteShortLink(link.code);
   if (result.success) {
-    notice.value = "短链已删除";
+    notice.value = "已删除";
     if (selectedStats.value?.code === link.code) selectedStats.value = null;
     await loadLinks();
   } else {
@@ -283,35 +282,31 @@ onMounted(() => {
   <div class="page-shell">
     <div class="container">
       <section v-if="!isAuthenticated" class="auth-gate">
-        <div>
-          <h1 class="page-title">短链中心</h1>
-          <p class="page-lead">创建可追踪点击与独立访客的短链接，内置目标地址风控检查。</p>
-        </div>
         <form class="auth-card surface" @submit.prevent="authenticate">
-          <h2>管理员登录</h2>
+          <h1>短链</h1>
           <label class="field">
-            <span class="field-label">管理员密码</span>
-            <input v-model="password" type="password" autocomplete="current-password" placeholder="输入密码" :disabled="loading" />
+            <span class="field-label">密码</span>
+            <input v-model="password" type="password" autocomplete="current-password" placeholder="输入访问密码" :disabled="loading" />
           </label>
           <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
           <button class="btn" type="submit" :disabled="loading || !password.trim()">
-            {{ loading ? "验证中…" : "登录" }}
+            {{ loading ? "验证中…" : "解锁" }}
           </button>
         </form>
       </section>
 
       <template v-else>
         <header class="page-head">
-          <div>
-            <h1 class="page-title">短链中心</h1>
-            <p class="page-lead">统一维护 /s/短码 跳转规则，查看近 30 天访问走势与来源分布。</p>
+          <div class="page-title-group">
+            <h1 class="page-title">短链</h1>
+            <span class="page-meta tabular">{{ totals.totalLinks }}</span>
           </div>
           <div class="page-actions">
-            <button class="btn" type="button" @click="showAdd">新建短链</button>
-            <button class="btn btn-secondary" type="button" :disabled="refreshing" @click="refreshData">
+            <button class="btn" type="button" @click="showAdd">新建</button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="refreshing" @click="refreshData">
               {{ refreshing ? "刷新中…" : "刷新" }}
             </button>
-            <button class="btn btn-ghost" type="button" @click="logout">退出</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="logout">退出</button>
           </div>
         </header>
 
@@ -321,7 +316,7 @@ onMounted(() => {
             <dd class="metric-value">{{ totals.totalLinks }}</dd>
           </div>
           <div class="metric-cell">
-            <dt class="metric-label">启用中</dt>
+            <dt class="metric-label">启用</dt>
             <dd class="metric-value">{{ totals.activeLinks }}</dd>
           </div>
           <div class="metric-cell">
@@ -346,11 +341,15 @@ onMounted(() => {
 
         <div v-if="loading && !showForm" class="state-box surface">
           <div class="spinner" />
-          <p>正在读取短链…</p>
         </div>
 
         <section v-else-if="links.length" class="link-grid">
-          <article v-for="link in links" :key="link.code" class="link-card surface">
+          <article
+            v-for="link in links"
+            :key="link.code"
+            class="link-card spotlight-card"
+            @pointermove="onSpotlightMove"
+          >
             <header class="link-head">
               <div class="link-titles">
                 <h2>{{ link.title }}</h2>
@@ -378,7 +377,7 @@ onMounted(() => {
 
             <dl class="link-stats">
               <div>
-                <dt>总点击</dt>
+                <dt>点击</dt>
                 <dd class="mono tabular">{{ link.totalClicks }}</dd>
               </div>
               <div>
@@ -405,50 +404,49 @@ onMounted(() => {
         </section>
 
         <div v-else class="state-box surface">
-          <p>暂无短链，点击右上角创建第一条。</p>
+          <p>暂无短链</p>
         </div>
 
         <section v-if="statsLoading || selectedStats" class="stats-panel surface">
           <div v-if="statsLoading" class="state-box">
             <div class="spinner" />
-            <p>正在加载近 30 天统计…</p>
           </div>
           <template v-else-if="selectedStats">
             <header class="stats-head">
               <div>
                 <h2 class="mono">/s/{{ selectedStats.code }}</h2>
-                <p class="stats-sub">
-                  总点击 {{ selectedStats.total.totalClicks }} / 独立访客 {{ selectedStats.total.uniqueVisitors }} / 最后访问 {{ shortLinkService.formatDate(selectedStats.total.lastAccessedAt) }}
+                <p class="stats-sub mono tabular">
+                  点击 {{ selectedStats.total.totalClicks }} / 访客 {{ selectedStats.total.uniqueVisitors }} / {{ shortLinkService.formatDate(selectedStats.total.lastAccessedAt) }}
                 </p>
               </div>
               <button class="btn btn-secondary btn-sm" type="button" @click="selectedStats = null">关闭</button>
             </header>
 
-            <div class="daily-bars" aria-label="近30天点击柱状图">
-              <div v-for="day in selectedStats.days" :key="day.date" class="bar-col" :title="`${day.date}: ${day.clicks} 次点击 / ${day.uniqueVisitors} 访客`">
+            <div class="daily-bars" aria-label="近30天点击">
+              <div v-for="day in selectedStats.days" :key="day.date" class="bar-col" :title="`${day.date}: ${day.clicks}`">
                 <span class="bar-fill" :style="{ height: `${Math.max(4, (day.clicks / maxDailyClicks) * 100)}%` }" />
               </div>
             </div>
 
             <div class="breakdown-grid">
               <div>
-                <h3>主要来源</h3>
+                <h3>来源</h3>
                 <ul class="rank-list">
                   <li v-for="[name, count] in topReferrers" :key="name">
                     <span>{{ name }}</span>
                     <strong class="mono tabular">{{ count }}</strong>
                   </li>
-                  <li v-if="!topReferrers.length" class="muted">暂无来源记录</li>
+                  <li v-if="!topReferrers.length" class="muted">暂无</li>
                 </ul>
               </div>
               <div>
-                <h3>主要地区</h3>
+                <h3>地区</h3>
                 <ul class="rank-list">
                   <li v-for="[name, count] in topCountries" :key="name">
                     <span>{{ name }}</span>
                     <strong class="mono tabular">{{ count }}</strong>
                   </li>
-                  <li v-if="!topCountries.length" class="muted">暂无地区记录</li>
+                  <li v-if="!topCountries.length" class="muted">暂无</li>
                 </ul>
               </div>
             </div>
@@ -468,7 +466,7 @@ onMounted(() => {
           <div class="modal-body">
             <label class="field">
               <span class="field-label">标题</span>
-              <input v-model="formData.title" required placeholder="项目首页" />
+              <input v-model="formData.title" required placeholder="名称" />
             </label>
 
             <label class="field">
@@ -477,43 +475,43 @@ onMounted(() => {
             </label>
 
             <div v-if="riskLoading || riskAssessment" class="risk-box">
-              <span v-if="riskLoading" class="badge">正在检查风险…</span>
+              <span v-if="riskLoading" class="badge">检测中…</span>
               <template v-else-if="riskAssessment">
-                <div class="risk-head">
+                <div>
                   <span :class="['badge', riskBadge(riskAssessment.status)]">
-                    {{ shortLinkService.riskLabel(riskAssessment.status) }} · 评分 {{ riskAssessment.score }}
+                    {{ shortLinkService.riskLabel(riskAssessment.status) }} · {{ riskAssessment.score }}
                   </span>
                 </div>
                 <div class="risk-tags">
                   <span v-for="reason in riskAssessment.reasons" :key="reason.code" class="badge">{{ reason.message }}</span>
-                  <span v-if="riskAssessment.reasons.length === 0" class="badge badge-success">未发现明显风险</span>
+                  <span v-if="riskAssessment.reasons.length === 0" class="badge badge-success">通过</span>
                 </div>
                 <label v-if="riskAssessment.status === 'warning'" class="check-row">
                   <input v-model="riskConfirmed" type="checkbox" />
-                  <span>我已确认该提醒链接仍需保存</span>
+                  <span>确认保存提醒链接</span>
                 </label>
               </template>
             </div>
 
             <div class="form-split">
               <label class="field">
-                <span class="field-label">自定义短码</span>
+                <span class="field-label">短码</span>
                 <input v-model="formData.code" :disabled="!!editingLink" placeholder="留空自动生成" />
               </label>
               <label class="field">
-                <span class="field-label">过期日期</span>
+                <span class="field-label">过期时间</span>
                 <input v-model="formData.expiresAt" type="date" />
               </label>
             </div>
 
             <label class="field">
               <span class="field-label">备注</span>
-              <textarea v-model="formData.description" rows="2" placeholder="可选备注" />
+              <textarea v-model="formData.description" rows="2" placeholder="可选" />
             </label>
 
             <label class="check-row">
               <input v-model="formData.enabled" type="checkbox" />
-              <span>启用该短链</span>
+              <span>启用</span>
             </label>
           </div>
 
@@ -532,14 +530,14 @@ onMounted(() => {
 <style scoped>
 .link-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 336px), 1fr));
+  gap: 14px;
 }
 
 .link-card {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 15px;
   padding: 20px;
   min-width: 0;
 }
@@ -558,7 +556,7 @@ onMounted(() => {
 }
 
 .link-titles h2 {
-  font-size: 1.04rem;
+  font-size: 1.02rem;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -569,7 +567,7 @@ onMounted(() => {
   display: block;
   margin-top: 2px;
   color: var(--ink-muted);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -603,7 +601,7 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--ink);
 }
 
@@ -639,18 +637,18 @@ onMounted(() => {
 
 .link-stats dt {
   color: var(--ink-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
 }
 
 .link-stats dd {
   color: var(--ink);
-  font-size: 1rem;
+  font-size: 0.96rem;
   font-weight: 600;
 }
 
 .link-desc {
   color: var(--ink-secondary);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
 
 .link-foot {
@@ -663,7 +661,7 @@ onMounted(() => {
 
 .last-seen {
   color: var(--ink-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
 }
 
 .link-actions {
@@ -673,32 +671,32 @@ onMounted(() => {
 }
 
 .stats-panel {
-  margin-top: 24px;
-  padding: 24px;
+  margin-top: 22px;
+  padding: 22px;
   display: grid;
-  gap: 20px;
+  gap: 18px;
 }
 
 .stats-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
 .stats-head h2 {
-  font-size: 1.25rem;
+  font-size: 1.2rem;
 }
 
 .stats-sub {
   margin-top: 4px;
   color: var(--ink-muted);
-  font-size: 0.84rem;
+  font-size: 0.78rem;
 }
 
 .daily-bars {
-  height: 120px;
+  height: 112px;
   display: grid;
   grid-template-columns: repeat(30, minmax(0, 1fr));
   align-items: end;
@@ -717,19 +715,19 @@ onMounted(() => {
 .bar-fill {
   width: 100%;
   background-color: var(--accent);
-  border-radius: 2px 2px 0 0;
+  border-radius: 3px 3px 0 0;
 }
 
 .breakdown-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 24px;
+  gap: 22px;
 }
 
 .breakdown-grid h3 {
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 700;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .rank-list {
@@ -744,7 +742,7 @@ onMounted(() => {
   gap: 12px;
   padding: 8px 0;
   border-bottom: 1px solid var(--border);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   color: var(--ink-secondary);
 }
 
@@ -754,7 +752,7 @@ onMounted(() => {
 
 .risk-box {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -772,13 +770,13 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   color: var(--ink-secondary);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   cursor: pointer;
 }
 
 .check-row input {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   accent-color: var(--accent);
 }
 

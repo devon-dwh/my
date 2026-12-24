@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import ServiceLogo from "../components/ServiceLogo.vue";
+import { onSpotlightMove } from "../composables/useSpotlight";
 import apiKeyService, { type ApiKey, type ApiKeyInput } from "../services/apiKeyService";
 
 const providers = [
@@ -85,11 +86,11 @@ const statusClass = (date: string) => {
 };
 
 const statusLabel = (date: string) =>
-  !date ? "长期有效" : ({ active: "有效", expiring: "即将过期", expired: "已过期" }[apiKeyService.getKeyStatus(date)]);
+  !date ? "长期" : ({ active: "有效", expiring: "将过期", expired: "已过期" }[apiKeyService.getKeyStatus(date)]);
 
 const siteLabel = (site: string) => site.replace(/^https?:\/\//, "").replace(/\/$/, "");
 const updatedLabel = (date?: string) =>
-  date ? new Date(date).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }) : "尚未同步";
+  date ? new Date(date).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }) : "-";
 
 const loadApiKeys = async () => {
   loading.value = true;
@@ -99,7 +100,7 @@ const loadApiKeys = async () => {
       apiKeys.value = result.data;
       error.value = null;
     } else {
-      error.value = result.error || "密钥列表加载失败";
+      error.value = result.error || "加载失败";
     }
   } finally {
     loading.value = false;
@@ -115,7 +116,7 @@ const authenticate = async () => {
       isAuthenticated.value = true;
       await loadApiKeys();
     } else {
-      error.value = "密码错误或验证失败";
+      error.value = "密码错误";
     }
   } finally {
     loading.value = false;
@@ -179,7 +180,7 @@ const submitForm = async () => {
     if (!["http:", "https:"].includes(site.protocol)) throw new Error();
     if (formData.value.logoUrl && new URL(formData.value.logoUrl).protocol !== "https:") throw new Error();
   } catch {
-    formError.value = "请输入有效官网 URL；自定义 Logo 需为 HTTPS 地址";
+    formError.value = "URL 格式错误";
     return;
   }
   loading.value = true;
@@ -195,11 +196,11 @@ const submitForm = async () => {
       ? await apiKeyService.updateApiKey(editingKey.value.id, payload)
       : await apiKeyService.addApiKey(payload);
     if (result.success) {
-      notice.value = editingKey.value ? "密钥已更新" : "密钥已添加";
+      notice.value = editingKey.value ? "已更新" : "已添加";
       resetForm();
       await loadApiKeys();
     } else {
-      formError.value = result.error || "密钥保存失败";
+      formError.value = result.error || "保存失败";
     }
   } finally {
     loading.value = false;
@@ -220,9 +221,9 @@ const refreshBalance = async (key: ApiKey) => {
         currency: result.data.currency,
         balanceUpdatedAt: result.data.balanceUpdatedAt,
       });
-      notice.value = `${key.website} 官方余额已同步`;
+      notice.value = `${key.website} 余额已同步`;
     } else {
-      balanceErrors.value[key.id] = result.error || "余额刷新失败，原余额已保留";
+      balanceErrors.value[key.id] = result.error || "同步失败";
     }
   } finally {
     balanceLoading.value.delete(key.id);
@@ -230,12 +231,12 @@ const refreshBalance = async (key: ApiKey) => {
 };
 
 const deleteKey = async (key: ApiKey) => {
-  if (!confirm(`确定删除 ${key.website} 的密钥？`)) return;
+  if (!confirm(`删除 ${key.website}？`)) return;
   const result = await apiKeyService.deleteApiKey(key.id);
   if (result.success) {
     apiKeys.value = apiKeys.value.filter((item) => item.id !== key.id);
     revealedKeys.value.delete(key.id);
-    notice.value = "密钥已删除";
+    notice.value = "已删除";
   } else {
     error.value = result.error || "删除失败";
   }
@@ -249,9 +250,9 @@ const toggleReveal = (id: number) => {
 const copyKey = async (value: string) => {
   try {
     await navigator.clipboard.writeText(value);
-    notice.value = "密钥已复制到剪贴板";
+    notice.value = "已复制";
   } catch {
-    error.value = "复制失败，请检查浏览器剪贴板权限";
+    error.value = "复制失败";
   }
 };
 
@@ -291,55 +292,51 @@ onMounted(() => {
   <div class="page-shell">
     <div class="container">
       <section v-if="!isAuthenticated" class="auth-gate">
-        <div>
-          <h1 class="page-title">API 密钥</h1>
-          <p class="page-lead">统一收纳各平台 API 密钥、账户余额与有效期，支持 DeepSeek 余额同步。</p>
-        </div>
         <form class="auth-card surface" @submit.prevent="authenticate">
-          <h2>管理员登录</h2>
+          <h1>密钥</h1>
           <label class="field">
-            <span class="field-label">管理员密码</span>
+            <span class="field-label">密码</span>
             <input
               v-model="password"
               type="password"
               autocomplete="current-password"
-              placeholder="输入密码"
+              placeholder="输入访问密码"
               :disabled="loading"
             />
           </label>
           <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
           <button class="btn" type="submit" :disabled="loading || !password.trim()">
-            {{ loading ? "验证中…" : "解锁密钥库" }}
+            {{ loading ? "验证中…" : "解锁" }}
           </button>
         </form>
       </section>
 
       <template v-else>
         <header class="page-head">
-          <div>
-            <h1 class="page-title">API 密钥</h1>
-            <p class="page-lead">集中管理第三方服务凭证与余额记录，不同币种独立汇总。</p>
+          <div class="page-title-group">
+            <h1 class="page-title">密钥</h1>
+            <span class="page-meta tabular">{{ apiKeys.length }}</span>
           </div>
           <div class="page-actions">
-            <button class="btn" type="button" @click="showAdd">添加密钥</button>
-            <button class="btn btn-secondary" type="button" :disabled="refreshing" @click="refreshData">
-              {{ refreshing ? "读取中…" : "刷新" }}
+            <button class="btn" type="button" @click="showAdd">添加</button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="refreshing" @click="refreshData">
+              {{ refreshing ? "刷新中…" : "刷新" }}
             </button>
-            <button class="btn btn-ghost" type="button" @click="logout">退出</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="logout">退出</button>
           </div>
         </header>
 
-        <dl class="metric-strip key-summary" aria-label="密钥概览">
+        <dl class="metric-strip key-summary">
           <div class="metric-cell">
-            <dt class="metric-label">总密钥数</dt>
+            <dt class="metric-label">总数</dt>
             <dd class="metric-value">{{ apiKeys.length }}</dd>
           </div>
           <div class="metric-cell">
-            <dt class="metric-label">有效可用</dt>
+            <dt class="metric-label">可用</dt>
             <dd class="metric-value">{{ activeKeys }}</dd>
           </div>
           <div class="metric-cell balance-summary-cell">
-            <dt class="metric-label">记录余额汇总</dt>
+            <dt class="metric-label">余额汇总</dt>
             <dd class="balance-summary-values">
               <span v-for="[currency, amount] in balances" :key="currency" class="mono tabular">
                 {{ apiKeyService.formatBalance(amount, currency) }}
@@ -351,14 +348,8 @@ onMounted(() => {
         </dl>
 
         <div class="toolbar">
-          <span class="toolbar-count mono tabular">显示 {{ filteredKeys.length }} / {{ apiKeys.length }}</span>
-          <input
-            v-model="search"
-            class="toolbar-search"
-            type="search"
-            placeholder="搜索服务名或官网…"
-            aria-label="搜索服务或网址"
-          />
+          <span class="toolbar-count mono tabular">{{ filteredKeys.length }} / {{ apiKeys.length }}</span>
+          <input v-model="search" class="toolbar-search" type="search" placeholder="搜索…" aria-label="搜索" />
         </div>
 
         <div v-if="notice" class="alert alert-success" role="status">
@@ -373,16 +364,20 @@ onMounted(() => {
 
         <div v-if="loading && !showAddForm" class="state-box surface">
           <div class="spinner" />
-          <p>正在读取密钥…</p>
         </div>
 
         <section v-else-if="filteredKeys.length" class="key-grid">
-          <article v-for="key in filteredKeys" :key="key.id" class="key-card surface">
+          <article
+            v-for="key in filteredKeys"
+            :key="key.id"
+            class="key-card spotlight-card"
+            @pointermove="onSpotlightMove"
+          >
             <header class="key-top">
               <ServiceLogo :provider="providerOf(key)" :name="key.website" :url="key.logoUrl" />
               <div class="key-identity">
                 <h2>{{ key.website }}</h2>
-                <a class="mono" :href="key.mainSite" target="_blank" rel="noopener noreferrer" :title="key.mainSite">
+                <a class="mono" :href="key.mainSite" target="_blank" rel="noopener noreferrer">
                   {{ siteLabel(key.mainSite) }}
                 </a>
               </div>
@@ -391,7 +386,7 @@ onMounted(() => {
 
             <div class="key-balance">
               <div>
-                <span class="meta-label">{{ key.balanceUpdatedAt ? "账户余额" : "记录余额" }}</span>
+                <span class="meta-label">{{ key.balanceUpdatedAt ? "余额" : "记录" }}</span>
                 <p class="balance-num mono tabular">
                   {{ apiKeyService.formatBalance(key.balance, key.currency || "USD") }}
                   <small>{{ key.currency || "USD" }}</small>
@@ -404,9 +399,8 @@ onMounted(() => {
                 :disabled="balanceLoading.has(key.id)"
                 @click="refreshBalance(key)"
               >
-                {{ balanceLoading.has(key.id) ? "同步中…" : "同步余额" }}
+                {{ balanceLoading.has(key.id) ? "同步中…" : "同步" }}
               </button>
-              <span v-else class="badge">手动维护</span>
             </div>
 
             <p v-if="balanceErrors[key.id]" class="balance-error" role="alert">{{ balanceErrors[key.id] }}</p>
@@ -414,11 +408,7 @@ onMounted(() => {
             <div class="key-secret">
               <code class="mono">{{ revealedKeys.has(key.id) ? key.apiKey : apiKeyService.maskApiKey(key.apiKey) }}</code>
               <div class="secret-actions">
-                <button
-                  type="button"
-                  :aria-pressed="revealedKeys.has(key.id)"
-                  @click="toggleReveal(key.id)"
-                >
+                <button type="button" @click="toggleReveal(key.id)">
                   {{ revealedKeys.has(key.id) ? "隐藏" : "显示" }}
                 </button>
                 <button type="button" @click="copyKey(key.apiKey)">复制</button>
@@ -428,10 +418,10 @@ onMounted(() => {
             <div class="key-meta-row">
               <span>
                 <small>有效期</small>
-                <strong class="mono tabular">{{ key.expiryDate ? key.expiryDate.split("T")[0] : "未设置" }}</strong>
+                <strong class="mono tabular">{{ key.expiryDate ? key.expiryDate.split("T")[0] : "-" }}</strong>
               </span>
               <span>
-                <small>{{ providerOf(key) === "deepseek" ? "余额同步" : "最近更新" }}</small>
+                <small>更新</small>
                 <strong class="mono tabular">
                   {{ updatedLabel(key.balanceUpdatedAt || (providerOf(key) !== "deepseek" ? key.updatedAt : undefined)) }}
                 </strong>
@@ -449,8 +439,7 @@ onMounted(() => {
         </section>
 
         <div v-else class="state-box surface">
-          <p>{{ search ? "没有找到匹配的密钥记录。" : "还没有密钥，点击添加第一条。" }}</p>
-          <button v-if="!search" class="btn btn-secondary btn-sm" type="button" @click="showAdd">添加密钥</button>
+          <p>暂无记录</p>
         </div>
       </template>
     </div>
@@ -465,14 +454,13 @@ onMounted(() => {
 
           <div class="modal-body">
             <div class="field">
-              <span class="field-label">服务商预设</span>
+              <span class="field-label">服务商</span>
               <div class="provider-grid">
                 <button
                   v-for="provider in providers"
                   :key="provider.id"
                   type="button"
                   :class="['provider-btn', { selected: formData.provider === provider.id }]"
-                  :aria-pressed="formData.provider === provider.id"
                   @click="selectProvider(provider.id)"
                 >
                   <ServiceLogo :provider="provider.id" :name="provider.name" />
@@ -484,21 +472,18 @@ onMounted(() => {
             <div class="logo-row">
               <ServiceLogo :provider="formData.provider" :name="formData.website" :url="formData.logoUrl" />
               <label class="field">
-                <span class="field-label">
-                  <span>自定义 Logo URL</span>
-                  <span class="field-hint">可选，HTTPS</span>
-                </span>
+                <span class="field-label">Logo URL</span>
                 <input v-model="formData.logoUrl" type="url" placeholder="https://example.com/logo.png" />
               </label>
             </div>
 
             <label class="field">
-              <span class="field-label">服务名称</span>
-              <input v-model="formData.website" required placeholder="例如 DeepSeek 主账号" />
+              <span class="field-label">名称</span>
+              <input v-model="formData.website" required placeholder="DeepSeek" />
             </label>
 
             <label class="field">
-              <span class="field-label">官网 URL</span>
+              <span class="field-label">官网</span>
               <input v-model="formData.mainSite" type="url" required placeholder="https://platform.deepseek.com" />
             </label>
 
@@ -509,36 +494,30 @@ onMounted(() => {
 
             <div class="form-split">
               <label class="field">
-                <span class="field-label">记录余额</span>
+                <span class="field-label">余额</span>
                 <input v-model.number="formData.balance" type="number" step="any" required />
               </label>
               <label class="field">
                 <span class="field-label">币种</span>
                 <select v-model="formData.currency">
-                  <option value="USD">USD 美元</option>
-                  <option value="CNY">CNY 人民币</option>
+                  <option value="USD">USD</option>
+                  <option value="CNY">CNY</option>
                 </select>
               </label>
             </div>
 
             <label class="field">
-              <span class="field-label">
-                <span>有效期</span>
-                <span class="field-hint">可选</span>
-              </span>
+              <span class="field-label">有效期</span>
               <input v-model="formData.expiryDate" type="date" />
             </label>
 
-            <p v-if="formData.provider === 'deepseek'" class="field-hint">
-              保存后可在列表中一键同步 DeepSeek 官方余额，币种以官方返回为准。
-            </p>
             <div v-if="formError" class="alert" role="alert">{{ formError }}</div>
           </div>
 
           <div class="modal-foot">
             <button class="btn btn-secondary" type="button" @click="resetForm">取消</button>
             <button class="btn" type="submit" :disabled="loading || !isFormValid">
-              {{ loading ? "保存中…" : "保存密钥" }}
+              {{ loading ? "保存中…" : "保存" }}
             </button>
           </div>
         </form>
@@ -555,8 +534,8 @@ onMounted(() => {
 .balance-summary-values {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 20px;
-  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+  gap: 10px 18px;
+  font-size: clamp(1.2rem, 2.2vw, 1.6rem);
   font-weight: 600;
   color: var(--ink);
 }
@@ -571,30 +550,31 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .toolbar-count {
   color: var(--ink-muted);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
 
 .toolbar-search {
-  width: min(300px, 100%);
+  width: min(260px, 100%);
+  border-radius: 999px;
 }
 
 .key-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 336px), 1fr));
-  gap: 16px;
+  gap: 14px;
 }
 
 .key-card {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   padding: 20px;
   min-width: 0;
 }
@@ -612,7 +592,7 @@ onMounted(() => {
 }
 
 .key-identity h2 {
-  font-size: 1.02rem;
+  font-size: 1rem;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -623,7 +603,7 @@ onMounted(() => {
   display: block;
   margin-top: 2px;
   color: var(--ink-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -643,12 +623,12 @@ onMounted(() => {
 .meta-label {
   display: block;
   color: var(--ink-muted);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
 }
 
 .balance-num {
   margin-top: 2px;
-  font-size: 1.45rem;
+  font-size: 1.4rem;
   font-weight: 600;
   color: var(--ink);
   line-height: 1.2;
@@ -662,7 +642,7 @@ onMounted(() => {
 
 .balance-error {
   color: var(--danger);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   overflow-wrap: anywhere;
 }
 
@@ -683,7 +663,7 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--ink-secondary);
 }
 
@@ -721,18 +701,18 @@ onMounted(() => {
 
 .key-meta-row small {
   color: var(--ink-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
 }
 
 .key-meta-row strong {
   color: var(--ink-secondary);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 500;
 }
 
 .key-foot {
   margin-top: auto;
-  padding-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -742,7 +722,7 @@ onMounted(() => {
 
 .key-id {
   color: var(--ink-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
 }
 
 .key-foot-actions {
@@ -766,15 +746,15 @@ onMounted(() => {
   border-radius: var(--radius-xs);
   background-color: var(--bg);
   color: var(--ink-secondary);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 500;
   min-width: 0;
   transition: border-color var(--t-fast), background-color var(--t-fast), color var(--t-fast);
 }
 
 .provider-btn.selected {
-  border-color: var(--ink);
-  background-color: var(--bg-subtle);
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
   color: var(--ink);
   font-weight: 600;
 }

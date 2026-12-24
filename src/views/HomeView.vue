@@ -1,304 +1,484 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
-import ProjectLinks from "../components/ProjectLinks.vue";
-import WebsiteStatistics from "../components/WebsiteStatistics.vue";
-import { statisticsService } from "../services/statisticsService";
+import SignalCanvas from "../components/SignalCanvas.vue";
+import { onSpotlightMove } from "../composables/useSpotlight";
+import { statisticsService, type Statistics } from "../services/statisticsService";
 
-const todayVisitors = ref<number | null>(null);
-const now = new Date();
+const stats = ref<Statistics | null>(null);
+const clock = ref("");
+let clockTimer = 0;
 
-const greeting = computed(() => {
-  const hour = now.getHours();
-  if (hour >= 22 || hour < 5) return "夜深了";
-  if (hour < 8) return "清晨好";
-  if (hour < 12) return "早上好";
-  if (hour < 14) return "午安";
-  if (hour < 18) return "下午好";
-  return "晚上好";
-});
-
-const dateLine = now.toLocaleDateString("zh-CN", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  weekday: "short",
-});
-
-const updatedLabel = computed(() => {
-  const stamp = new Date(document.lastModified);
-  if (Number.isNaN(stamp.getTime())) return "";
-  return stamp.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
-});
-
-const quickTools = [
-  { name: "AI 生图工作室", path: "/generate-image", meta: "文生图" },
-  { name: "网站收藏", path: "/bookmarks", meta: "常用工具" },
-  { name: "短链中心", path: "/links", meta: "短码与统计" },
-  { name: "API 密钥", path: "/apikeys", meta: "余额管理" },
-  { name: "访问分析", path: "/visits", meta: "日志与日报" },
-];
-
-const scrollToSection = (id: string) => {
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+const updateClock = () => {
+  clock.value = new Date().toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
 };
 
+const formatCount = (n: number) =>
+  n >= 1000000 ? `${(n / 1000000).toFixed(1)}M`
+  : n >= 1000 ? `${(n / 1000).toFixed(1)}K`
+  : String(n);
+
 onMounted(async () => {
+  updateClock();
+  clockTimer = window.setInterval(updateClock, 1000);
   try {
     const result = await statisticsService.getStatistics();
     if (result.success && result.data) {
-      todayVisitors.value = result.data.todayVisitors;
+      stats.value = result.data;
     }
   } catch {
-    // Keep neutral copy when statistics fail to load.
+    // Telemetry stays unobtrusive when offline
   }
+});
+
+onUnmounted(() => {
+  window.clearInterval(clockTimer);
 });
 </script>
 
 <template>
-  <div class="home-view">
-    <section id="home" class="hero">
-      <div class="container hero-grid">
-        <div class="hero-main">
-          <p class="hero-meta mono">
-            <span>{{ dateLine }}</span>
-            <span class="sep" aria-hidden="true">/</span>
-            <span>{{ greeting }}</span>
-            <template v-if="updatedLabel">
-              <span class="sep" aria-hidden="true">/</span>
-              <span>更新于 {{ updatedLabel }}</span>
-            </template>
-          </p>
-
-          <h1 class="hero-title">
-            这里是 Devon。<br />
-            写后端，也做自己顺手的小工具。
-          </h1>
-
-          <p class="hero-copy">
-            一个安静、克制的个人空间。这里放着正在维护的两个独立项目、日常使用的效率工作台、实时运行记录，以及一面随时欢迎留言的墙。
-          </p>
-
-          <div class="hero-actions">
-            <button class="btn" type="button" @click="scrollToSection('projects')">查看作品</button>
-            <RouterLink class="btn btn-secondary" to="/messages">写封留言</RouterLink>
-            <button class="btn btn-ghost" type="button" @click="scrollToSection('status')">站点状态</button>
-          </div>
+  <div class="home-page">
+    <section class="container stage">
+      <div class="stage-top">
+        <div class="stage-identity">
+          <h1 class="stage-wordmark">Devon<span class="accent-dot">.</span></h1>
+          <span class="live-pill mono">
+            <span class="live-led" aria-hidden="true" />
+            <span>ONLINE</span>
+            <span class="sep">/</span>
+            <span class="tabular">{{ clock }}</span>
+          </span>
         </div>
 
-        <aside class="hero-index surface" aria-label="常用工作台">
-          <div class="index-head">
-            <h2>工作台目录</h2>
-            <span class="mono index-count">{{ quickTools.length }} 项</span>
-          </div>
-
-          <ul class="index-list">
-            <li v-for="item in quickTools" :key="item.path">
-              <RouterLink class="index-link" :to="item.path">
-                <span class="index-name">{{ item.name }}</span>
-                <span class="index-right">
-                  <span class="index-meta">{{ item.meta }}</span>
-                  <svg viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M5 11L11 5M11 5H6M11 5v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                </span>
-              </RouterLink>
-            </li>
-          </ul>
-
-          <div class="index-foot">
-            <span v-if="todayVisitors !== null" class="tabular">
-              今天已有 <strong>{{ todayVisitors }}</strong> 次来访
-            </span>
-            <span v-else>按 ⌘K 可在全站快速跳转</span>
-          </div>
-        </aside>
+        <RouterLink v-if="stats" class="telemetry-strip mono tabular" to="/visits">
+          <span>今日 <strong>{{ formatCount(stats.todayVisitors) }}</strong></span>
+          <span>累计 <strong>{{ formatCount(stats.totalVisitors) }}</strong></span>
+          <span>延迟 <strong>{{ stats.responseTime }}ms</strong></span>
+          <span>运行 <strong>{{ stats.uptime.days }}d</strong></span>
+        </RouterLink>
       </div>
+
+      <SignalCanvas class="stage-signal" />
     </section>
 
-    <ProjectLinks />
-
-    <section id="status" class="status-section">
-      <div class="container">
-        <div class="section-top">
-          <div>
-            <h2 class="section-heading">站点状态</h2>
-            <p class="section-desc">来自 Cloudflare D1 的实时访问、响应延迟与持续运行时长。</p>
+    <section class="container bento-section" aria-label="空间导航">
+      <div class="bento-grid">
+        <!-- Row 1: 图片 (5) + 收藏 (4) + 留言 (3) -->
+        <RouterLink
+          class="bento-tile span-5 tile-tall spotlight-card"
+          to="/image"
+          @pointermove="onSpotlightMove"
+        >
+          <div class="tile-art" aria-hidden="true">
+            <svg viewBox="0 0 240 120" fill="none">
+              <rect x="24" y="18" width="124" height="84" rx="8" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
+              <rect x="64" y="32" width="144" height="72" rx="8" stroke="currentColor" stroke-width="1.4" />
+              <circle cx="94" cy="56" r="9" stroke="var(--accent)" stroke-width="1.5" />
+              <path d="M68 96l38-30 28 22 24-18 46 28" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" opacity="0.7" />
+            </svg>
           </div>
-          <RouterLink class="btn btn-secondary btn-sm" to="/visits">查看完整访问分析</RouterLink>
-        </div>
+          <div class="tile-foot">
+            <div>
+              <h2>图片</h2>
+              <span class="mono tile-path">/image</span>
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </RouterLink>
 
-        <WebsiteStatistics />
+        <RouterLink
+          class="bento-tile span-4 tile-tall spotlight-card"
+          to="/bookmarks"
+          @pointermove="onSpotlightMove"
+        >
+          <div class="tile-art" aria-hidden="true">
+            <svg viewBox="0 0 200 120" fill="none">
+              <rect x="20" y="20" width="72" height="34" rx="6" stroke="currentColor" stroke-width="1.3" />
+              <rect x="104" y="20" width="76" height="34" rx="6" stroke="var(--accent)" stroke-width="1.4" />
+              <rect x="20" y="66" width="102" height="34" rx="6" stroke="currentColor" stroke-width="1.2" opacity="0.55" />
+              <rect x="134" y="66" width="46" height="34" rx="6" stroke="currentColor" stroke-width="1.2" opacity="0.4" />
+            </svg>
+          </div>
+          <div class="tile-foot">
+            <div>
+              <h2>收藏</h2>
+              <span class="mono tile-path">/bookmarks</span>
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </RouterLink>
+
+        <RouterLink
+          class="bento-tile span-3 tile-tall spotlight-card"
+          to="/messages"
+          @pointermove="onSpotlightMove"
+        >
+          <div class="tile-art" aria-hidden="true">
+            <svg viewBox="0 0 160 120" fill="none">
+              <rect x="18" y="24" width="96" height="44" rx="10" stroke="currentColor" stroke-width="1.3" />
+              <path d="M36 44h48M36 54h32" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity="0.6" />
+              <rect x="52" y="56" width="90" height="40" rx="10" stroke="var(--accent)" stroke-width="1.4" fill="var(--bg-elevated)" />
+              <path d="M68 74h44M68 83h24" stroke="var(--accent)" stroke-width="1.3" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div class="tile-foot">
+            <div>
+              <h2>留言</h2>
+              <span class="mono tile-path">/messages</span>
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </RouterLink>
+
+        <!-- Row 2: 短链 (4) + 密钥 (4) + 访问 (4) -->
+        <RouterLink
+          class="bento-tile span-4 spotlight-card"
+          to="/links"
+          @pointermove="onSpotlightMove"
+        >
+          <div class="tile-art compact" aria-hidden="true">
+            <svg viewBox="0 0 200 76" fill="none">
+              <circle cx="34" cy="38" r="10" stroke="currentColor" stroke-width="1.3" />
+              <path d="M44 38h112" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="4 4" />
+              <circle cx="166" cy="38" r="10" stroke="var(--accent)" stroke-width="1.5" />
+              <circle cx="166" cy="38" r="3.5" fill="var(--accent)" />
+            </svg>
+          </div>
+          <div class="tile-foot">
+            <div>
+              <h2>短链</h2>
+              <span class="mono tile-path">/links</span>
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </RouterLink>
+
+        <RouterLink
+          class="bento-tile span-4 spotlight-card"
+          to="/apikeys"
+          @pointermove="onSpotlightMove"
+        >
+          <div class="tile-art compact" aria-hidden="true">
+            <svg viewBox="0 0 200 76" fill="none">
+              <circle cx="62" cy="38" r="16" stroke="var(--accent)" stroke-width="1.4" />
+              <circle cx="62" cy="38" r="5" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+              <path d="M78 38h84M138 38v11M154 38v8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div class="tile-foot">
+            <div>
+              <h2>密钥</h2>
+              <span class="mono tile-path">/apikeys</span>
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </RouterLink>
+
+        <RouterLink
+          class="bento-tile span-4 spotlight-card"
+          to="/visits"
+          @pointermove="onSpotlightMove"
+        >
+          <div class="tile-art compact" aria-hidden="true">
+            <svg viewBox="0 0 200 76" fill="none">
+              <path d="M22 58h156" stroke="currentColor" stroke-width="1" opacity="0.3" />
+              <rect x="34" y="42" width="12" height="16" rx="2" fill="currentColor" opacity="0.25" />
+              <rect x="58" y="32" width="12" height="26" rx="2" fill="currentColor" opacity="0.35" />
+              <rect x="82" y="38" width="12" height="20" rx="2" fill="currentColor" opacity="0.3" />
+              <rect x="106" y="20" width="12" height="38" rx="2" fill="var(--accent)" />
+              <rect x="130" y="28" width="12" height="30" rx="2" fill="currentColor" opacity="0.4" />
+              <rect x="154" y="16" width="12" height="42" rx="2" fill="var(--accent)" opacity="0.7" />
+            </svg>
+          </div>
+          <div class="tile-foot">
+            <div>
+              <h2>访问</h2>
+              <span class="mono tile-path">/visits</span>
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </RouterLink>
+
+        <!-- Row 3: External Projects & Admin -->
+        <a
+          class="bento-tile span-5 tile-strip spotlight-card"
+          href="https://qq.jisoolove.top"
+          target="_blank"
+          rel="noopener noreferrer"
+          @pointermove="onSpotlightMove"
+        >
+          <div class="tile-foot">
+            <div>
+              <h2>QQ群解析</h2>
+              <span class="mono tile-path">qq.jisoolove.top</span>
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </a>
+
+        <a
+          class="bento-tile span-4 tile-strip spotlight-card"
+          href="https://remind.jisoolove.top"
+          target="_blank"
+          rel="noopener noreferrer"
+          @pointermove="onSpotlightMove"
+        >
+          <div class="tile-foot">
+            <div>
+              <h2>提醒中心</h2>
+              <span class="mono tile-path">remind.jisoolove.top</span>
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </a>
+
+        <RouterLink
+          class="bento-tile span-3 tile-strip spotlight-card"
+          to="/admin"
+          @pointermove="onSpotlightMove"
+        >
+          <div class="tile-foot">
+            <div>
+              <h2>后台</h2>
+              <span class="mono tile-path">/admin</span>
+            </div>
+            <span class="tile-arrow" aria-hidden="true">↗</span>
+          </div>
+        </RouterLink>
       </div>
     </section>
   </div>
 </template>
 
 <style scoped>
-.hero {
-  padding: 72px 0 64px;
-  border-bottom: 1px solid var(--border);
+.home-page {
+  padding: 52px 0 84px;
 }
 
-.hero-grid {
+.stage {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.9fr);
-  gap: 56px;
-  align-items: start;
+  gap: 24px;
 }
 
-.hero-meta {
+.stage-top {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
   flex-wrap: wrap;
-  gap: 8px;
-  color: var(--ink-muted);
-  font-size: 0.78rem;
-  margin-bottom: 24px;
 }
 
-.hero-meta .sep {
-  color: var(--border-strong);
+.stage-identity {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  flex-wrap: wrap;
 }
 
-.hero-title {
-  font-size: clamp(2.15rem, 4.4vw, 3.45rem);
+.stage-wordmark {
+  font-size: clamp(2.8rem, 6vw, 4.4rem);
   font-weight: 800;
-  line-height: 1.12;
-  letter-spacing: -0.035em;
-  color: var(--ink);
+  letter-spacing: -0.045em;
+  line-height: 0.98;
 }
 
-.hero-copy {
-  max-width: 54ch;
-  margin-top: 22px;
-  color: var(--ink-secondary);
-  font-size: 1rem;
-  line-height: 1.72;
+.accent-dot {
+  color: var(--accent);
 }
 
-.hero-actions {
-  display: flex;
+.live-pill {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 32px;
+  gap: 7px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: var(--bg-elevated);
+  color: var(--ink-muted);
+  font-size: 0.72rem;
 }
 
-.hero-index {
+.live-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--led);
+  box-shadow: 0 0 8px var(--led);
+}
+
+.live-pill .sep {
+  opacity: 0.4;
+}
+
+.telemetry-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: var(--bg-elevated);
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+  transition: border-color var(--t-fast), transform var(--t-fast);
+}
+
+.telemetry-strip:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.telemetry-strip strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stage-signal {
+  margin-top: 4px;
+}
+
+.bento-section {
+  margin-top: 24px;
+}
+
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.span-5 {
+  grid-column: span 5;
+}
+
+.span-4 {
+  grid-column: span 4;
+}
+
+.span-3 {
+  grid-column: span 3;
+}
+
+.bento-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 22px;
+  min-height: 176px;
   overflow: hidden;
 }
 
-.index-head {
+.tile-tall {
+  min-height: 224px;
+}
+
+.tile-strip {
+  min-height: 98px;
+  justify-content: center;
+}
+
+.tile-art {
+  flex: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-  background-color: var(--bg-subtle);
+  justify-content: center;
+  color: var(--ink-secondary);
+  margin-bottom: 14px;
+  transition: transform 420ms var(--ease-out);
 }
 
-.index-head h2 {
-  font-size: 0.85rem;
-  font-weight: 700;
-  letter-spacing: 0;
+.tile-art svg {
+  width: 100%;
+  max-height: 112px;
 }
 
-.index-count {
-  color: var(--ink-muted);
-  font-size: 0.76rem;
+.tile-art.compact svg {
+  max-height: 70px;
 }
 
-.index-list {
-  list-style: none;
+.bento-tile:hover .tile-art {
+  transform: scale(1.03);
 }
 
-.index-list li + li {
-  border-top: 1px solid var(--border);
-}
-
-.index-link {
+.tile-foot {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 18px;
-  transition: background-color var(--t-fast);
 }
 
-.index-link:hover {
-  background-color: var(--bg-subtle);
+.bento-tile h2 {
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
-.index-name {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.index-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.tile-path {
+  display: block;
+  margin-top: 3px;
   color: var(--ink-muted);
-  font-size: 0.8rem;
+  font-size: 0.74rem;
 }
 
-.index-right svg {
-  width: 14px;
-  height: 14px;
-  transition: transform var(--t-fast), color var(--t-fast);
+.tile-arrow {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+  transition: border-color var(--t-fast), color var(--t-fast), transform var(--t-fast), background-color var(--t-fast);
 }
 
-.index-link:hover .index-right svg {
+.bento-tile:hover .tile-arrow {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
   color: var(--accent);
   transform: translate(2px, -2px);
 }
 
-.index-foot {
-  padding: 12px 18px;
-  border-top: 1px solid var(--border);
-  color: var(--ink-muted);
-  font-size: 0.8rem;
-  background-color: var(--bg-subtle);
-}
-
-.index-foot strong {
-  color: var(--ink);
-  font-family: var(--font-mono);
-}
-
-.status-section {
-  padding: 64px 0 88px;
-}
-
-.section-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 24px;
-}
-
-.section-desc {
-  margin-top: 8px;
-  color: var(--ink-secondary);
-  font-size: 0.92rem;
-}
-
-@media (max-width: 900px) {
-  .hero {
-    padding: 44px 0 48px;
+@media (max-width: 960px) {
+  .span-5,
+  .span-4,
+  .span-3 {
+    grid-column: span 6;
   }
 
-  .hero-grid {
-    grid-template-columns: 1fr;
-    gap: 32px;
+  .bento-tile:last-child {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 600px) {
+  .home-page {
+    padding: 32px 0 64px;
   }
 
-  .status-section {
-    padding: 48px 0 64px;
+  .span-5,
+  .span-4,
+  .span-3,
+  .bento-tile:last-child {
+    grid-column: span 12;
+  }
+
+  .tile-tall {
+    min-height: 184px;
+  }
+
+  .telemetry-strip {
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+    border-radius: var(--radius-sm);
   }
 }
 </style>
