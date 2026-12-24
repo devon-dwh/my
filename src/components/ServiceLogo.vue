@@ -4,6 +4,7 @@ import { ref, watch } from "vue";
 const props = defineProps<{ provider?: string; name: string; url?: string }>();
 const failed = ref(false);
 watch(() => props.url, () => { failed.value = false; });
+
 const paths: Record<string, string> = {
   anthropic: "M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z",
   gemini: "M12 0C12 6.6 6.6 12 0 12c6.6 0 12 5.4 12 12 0-6.6 5.4-12 12-12C17.4 12 12 6.6 12 0Z",
@@ -17,16 +18,30 @@ const paths: Record<string, string> = {
     <img v-if="url && !failed" :src="url" alt="" referrerpolicy="no-referrer" @error="failed = true" />
     <img v-else-if="provider === 'deepseek' && !failed" src="https://api-docs.deepseek.com/img/logo-mark-dark.svg" alt="" referrerpolicy="no-referrer" @error="failed = true" />
     <svg v-else-if="provider && paths[provider]" viewBox="0 0 24 24" fill="currentColor"><path :d="paths[provider]" /></svg>
-    <span v-else>{{ name.trim().slice(0, 1).toUpperCase() || 'K' }}</span>
+    <span v-else>{{ name.trim().slice(0, 1).toUpperCase() || "K" }}</span>
   </span>
 </template>
 
 <style scoped>
-.service-logo { width: 46px; height: 46px; flex: none; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 13px; background: rgba(160, 140, 255, 0.09); color: var(--accent-2); font: 700 22px var(--font-serif); }
-.service-logo.deepseek { background: rgba(77, 107, 254, 0.14); color: #95a9ff; }
-.service-logo.openai { color: #a1d8c3; background: rgba(83, 173, 145, 0.1); }
-.service-logo.anthropic { color: #dfb39b; background: rgba(210, 151, 117, 0.1); }
-.service-logo.gemini { color: #b5aeff; }
-.service-logo.github { color: var(--text); }
-.service-logo img, .service-logo svg { width: 26px; height: 26px; object-fit: contain; }
+.service-logo {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-subtle);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.service-logo img,
+.service-logo svg {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
 </style>

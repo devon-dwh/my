@@ -35,15 +35,32 @@ const formData = ref<ShortLinkInput>({
 });
 
 const isFormValid = computed(() =>
-  formData.value.title.trim() &&
-  formData.value.targetUrl.trim() &&
-  !riskLoading.value &&
-  !!riskAssessment.value &&
-  riskAssessment.value.status !== "blocked" &&
-  (riskAssessment.value?.status !== "warning" || riskConfirmed.value),
+  Boolean(
+    formData.value.title.trim() &&
+    formData.value.targetUrl.trim() &&
+    !riskLoading.value &&
+    riskAssessment.value &&
+    riskAssessment.value.status !== "blocked" &&
+    (riskAssessment.value.status !== "warning" || riskConfirmed.value),
+  ),
 );
+
 const topReferrers = computed(() => mergeTopItems("referrers"));
 const topCountries = computed(() => mergeTopItems("countries"));
+const maxDailyClicks = computed(() =>
+  Math.max(1, ...(selectedStats.value?.days.map((day) => day.clicks) ?? [1])),
+);
+
+const statusBadge = (link: ShortLinkSummary) => {
+  const status = shortLinkService.statusOf(link);
+  return status === "active" ? "badge-success" : "badge-danger";
+};
+
+const riskBadge = (status?: string) => {
+  if (status === "blocked") return "badge-danger";
+  if (status === "warning") return "badge-warning";
+  return "badge-success";
+};
 
 const authenticate = async () => {
   if (!password.value.trim()) {
@@ -125,7 +142,10 @@ const runRiskCheck = async () => {
   }
 
   riskLoading.value = true;
-  const result = await shortLinkService.assessTargetUrl(targetUrl, editingLink.value?.code || formData.value.code?.trim() || undefined);
+  const result = await shortLinkService.assessTargetUrl(
+    targetUrl,
+    editingLink.value?.code || formData.value.code?.trim() || undefined,
+  );
   if (result.success && result.data) {
     riskAssessment.value = result.data;
     if (result.data.status !== "warning") riskConfirmed.value = false;
@@ -172,8 +192,12 @@ const submitForm = async () => {
 };
 
 const copyShortUrl = async (link: ShortLinkSummary) => {
-  await navigator.clipboard.writeText(link.shortUrl || shortLinkService.buildShortUrl(link.code));
-  notice.value = "短链已复制";
+  try {
+    await navigator.clipboard.writeText(link.shortUrl || shortLinkService.buildShortUrl(link.code));
+    notice.value = "短链已复制";
+  } catch {
+    error.value = "复制失败，请检查剪贴板权限";
+  }
 };
 
 const openShortUrl = (link: ShortLinkSummary) => {
@@ -223,14 +247,10 @@ function mergeTopItems(key: "referrers" | "countries") {
 let restoreBodyScroll: (() => void) | undefined;
 watch(showForm, (isOpen) => {
   if (isOpen) {
-    const { overflow, paddingRight } = document.body.style;
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-    const bodyPadding = Number.parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
+    const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
-    if (scrollbarWidth > 0) document.body.style.paddingRight = `${bodyPadding + scrollbarWidth}px`;
     restoreBodyScroll = () => {
       document.body.style.overflow = overflow;
-      document.body.style.paddingRight = paddingRight;
     };
   } else {
     restoreBodyScroll?.();
@@ -260,135 +280,176 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="shortlinks-view page-shell">
+  <div class="page-shell">
     <div class="container">
-      <section v-if="!isAuthenticated" class="login-layout">
+      <section v-if="!isAuthenticated" class="auth-gate">
         <div>
-          <span class="page-tag">Short Links</span>
-          <h1 class="page-title">短链管理</h1>
-          <p class="page-sub">创建可统计访问数据的短链接，用于分享页面、文件或临时活动入口。</p>
+          <h1 class="page-title">短链中心</h1>
+          <p class="page-lead">创建可追踪点击与独立访客的短链接，内置目标地址风控检查。</p>
         </div>
-        <form class="login-panel panel" @submit.prevent="authenticate">
+        <form class="auth-card surface" @submit.prevent="authenticate">
           <h2>管理员登录</h2>
-          <input v-model="password" type="password" placeholder="管理员密码" :disabled="loading" />
+          <label class="field">
+            <span class="field-label">管理员密码</span>
+            <input v-model="password" type="password" autocomplete="current-password" placeholder="输入密码" :disabled="loading" />
+          </label>
+          <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
           <button class="btn" type="submit" :disabled="loading || !password.trim()">
-            {{ loading ? "验证中" : "登录" }}
+            {{ loading ? "验证中…" : "登录" }}
           </button>
-          <p v-if="error">{{ error }}</p>
         </form>
       </section>
 
       <template v-else>
-        <header class="page-hero">
+        <header class="page-head">
           <div>
-            <span class="page-tag">Short Links</span>
             <h1 class="page-title">短链中心</h1>
-            <p class="page-sub">统一维护 `/s/短码` 跳转，并查看点击、今日访问和独立访客。</p>
+            <p class="page-lead">统一维护 /s/短码 跳转规则，查看近 30 天访问走势与来源分布。</p>
           </div>
-          <div class="head-actions">
-            <button class="btn" @click="showAdd">新建短链</button>
-            <button class="btn btn-ghost" @click="refreshData" :disabled="refreshing">{{ refreshing ? "刷新中" : "刷新" }}</button>
-            <button class="btn btn-ghost" @click="logout">退出</button>
+          <div class="page-actions">
+            <button class="btn" type="button" @click="showAdd">新建短链</button>
+            <button class="btn btn-secondary" type="button" :disabled="refreshing" @click="refreshData">
+              {{ refreshing ? "刷新中…" : "刷新" }}
+            </button>
+            <button class="btn btn-ghost" type="button" @click="logout">退出</button>
           </div>
         </header>
 
-        <section class="metrics">
-          <div class="metric panel"><span>总链接</span><strong>{{ totals.totalLinks }}</strong></div>
-          <div class="metric panel"><span>启用</span><strong>{{ totals.activeLinks }}</strong></div>
-          <div class="metric panel"><span>总点击</span><strong>{{ totals.totalClicks }}</strong></div>
-          <div class="metric panel"><span>今日点击</span><strong>{{ totals.todayClicks }}</strong></div>
-        </section>
+        <dl class="metric-strip">
+          <div class="metric-cell">
+            <dt class="metric-label">总链接</dt>
+            <dd class="metric-value">{{ totals.totalLinks }}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-label">启用中</dt>
+            <dd class="metric-value">{{ totals.activeLinks }}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-label">累计点击</dt>
+            <dd class="metric-value">{{ totals.totalClicks }}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-label">今日点击</dt>
+            <dd class="metric-value">{{ totals.todayClicks }}</dd>
+          </div>
+        </dl>
 
-        <p v-if="notice" class="soft-alert success">{{ notice }} <button @click="notice = null">关闭</button></p>
-        <p v-if="error" class="soft-alert">{{ error }} <button @click="error = null">关闭</button></p>
-
-        <div v-if="loading && !showForm" class="state-box panel">
-          <div class="spinner"></div>
-          <p>正在读取短链</p>
+        <div v-if="notice" class="alert alert-success" role="status">
+          <span>{{ notice }}</span>
+          <button class="alert-dismiss" type="button" @click="notice = null">关闭</button>
         </div>
 
-        <section v-else class="link-grid">
-          <article v-for="link in links" :key="link.code" class="link-card panel">
-            <header>
-              <div>
+        <div v-if="error" class="alert" role="alert">
+          <span>{{ error }}</span>
+          <button class="alert-dismiss" type="button" @click="error = null">关闭</button>
+        </div>
+
+        <div v-if="loading && !showForm" class="state-box surface">
+          <div class="spinner" />
+          <p>正在读取短链…</p>
+        </div>
+
+        <section v-else-if="links.length" class="link-grid">
+          <article v-for="link in links" :key="link.code" class="link-card surface">
+            <header class="link-head">
+              <div class="link-titles">
                 <h2>{{ link.title }}</h2>
-                <a :href="link.targetUrl" target="_blank" rel="noreferrer">{{ link.targetUrl.replace(/^https?:\/\//, "") }}</a>
+                <a class="mono" :href="link.targetUrl" target="_blank" rel="noopener noreferrer">
+                  {{ link.targetUrl.replace(/^https?:\/\//, "") }}
+                </a>
               </div>
-              <div class="pill-stack">
-                <span :class="['status-pill', shortLinkService.statusOf(link)]">
+              <div class="link-badges">
+                <span :class="['badge', statusBadge(link)]">
                   {{ shortLinkService.statusLabel(shortLinkService.statusOf(link)) }}
                 </span>
-                <span :class="['status-pill', 'risk', link.risk?.status || 'safe']">
+                <span :class="['badge', riskBadge(link.risk?.status)]">
                   {{ shortLinkService.riskLabel(link.risk?.status) }}
                 </span>
               </div>
             </header>
 
-            <div class="short-line">
-              <code>{{ link.shortUrl }}</code>
-              <div class="line-actions">
-                <button class="icon-btn" @click="copyShortUrl(link)">复制</button>
-                <button class="icon-btn" @click="openShortUrl(link)">打开</button>
+            <div class="short-bar">
+              <code class="mono">{{ link.shortUrl }}</code>
+              <div class="short-bar-actions">
+                <button type="button" @click="copyShortUrl(link)">复制</button>
+                <button type="button" @click="openShortUrl(link)">打开</button>
               </div>
             </div>
 
-            <div class="stats-row">
-              <span>短码 <strong>{{ link.code }}</strong></span>
-              <span>总点击 <strong>{{ link.totalClicks }}</strong></span>
-              <span>今日 <strong>{{ link.todayClicks }}</strong></span>
-              <span>访客 <strong>{{ link.uniqueVisitors }}</strong></span>
-            </div>
+            <dl class="link-stats">
+              <div>
+                <dt>总点击</dt>
+                <dd class="mono tabular">{{ link.totalClicks }}</dd>
+              </div>
+              <div>
+                <dt>今日</dt>
+                <dd class="mono tabular">{{ link.todayClicks }}</dd>
+              </div>
+              <div>
+                <dt>访客</dt>
+                <dd class="mono tabular">{{ link.uniqueVisitors }}</dd>
+              </div>
+            </dl>
 
-            <p v-if="link.description" class="description">{{ link.description }}</p>
-            <p class="meta">最后访问 {{ shortLinkService.formatDate(link.lastAccessedAt) }}</p>
+            <p v-if="link.description" class="link-desc">{{ link.description }}</p>
 
-            <footer class="card-actions">
-              <button class="btn btn-ghost" @click="showStats(link)">统计</button>
-              <button class="btn btn-ghost" @click="showEdit(link)">编辑</button>
-              <button class="btn btn-ghost danger" @click="deleteLink(link)">删除</button>
+            <footer class="link-foot">
+              <span class="mono last-seen">{{ shortLinkService.formatShortDate(link.lastAccessedAt) }}</span>
+              <div class="link-actions">
+                <button class="btn btn-secondary btn-sm" type="button" @click="showStats(link)">统计</button>
+                <button class="btn btn-ghost btn-sm" type="button" @click="showEdit(link)">编辑</button>
+                <button class="btn btn-danger btn-sm" type="button" @click="deleteLink(link)">删除</button>
+              </div>
             </footer>
           </article>
-
-          <div v-if="links.length === 0" class="state-box panel empty">
-            <p>暂无短链，先新建一个吧。</p>
-          </div>
         </section>
 
-        <section v-if="statsLoading || selectedStats" class="stats-detail panel">
+        <div v-else class="state-box surface">
+          <p>暂无短链，点击右上角创建第一条。</p>
+        </div>
+
+        <section v-if="statsLoading || selectedStats" class="stats-panel surface">
           <div v-if="statsLoading" class="state-box">
-            <div class="spinner"></div>
-            <p>正在读取统计</p>
+            <div class="spinner" />
+            <p>正在加载近 30 天统计…</p>
           </div>
           <template v-else-if="selectedStats">
-            <header>
+            <header class="stats-head">
               <div>
-                <span class="section-kicker">Analytics</span>
-                <h2>/s/{{ selectedStats.code }}</h2>
+                <h2 class="mono">/s/{{ selectedStats.code }}</h2>
+                <p class="stats-sub">
+                  总点击 {{ selectedStats.total.totalClicks }} / 独立访客 {{ selectedStats.total.uniqueVisitors }} / 最后访问 {{ shortLinkService.formatDate(selectedStats.total.lastAccessedAt) }}
+                </p>
               </div>
-              <button class="btn btn-ghost" @click="selectedStats = null">关闭</button>
+              <button class="btn btn-secondary btn-sm" type="button" @click="selectedStats = null">关闭</button>
             </header>
-            <div class="stats-overview">
-              <span>总点击 <strong>{{ selectedStats.total.totalClicks }}</strong></span>
-              <span>独立访客 <strong>{{ selectedStats.total.uniqueVisitors }}</strong></span>
-              <span>最后访问 <strong>{{ shortLinkService.formatDate(selectedStats.total.lastAccessedAt) }}</strong></span>
-            </div>
-            <div class="daily-list">
-              <div v-for="day in selectedStats.days" :key="day.date" class="daily-item">
-                <span>{{ day.date }}</span>
-                <strong>{{ day.clicks }}</strong>
-                <small>{{ day.uniqueVisitors }} 访客</small>
+
+            <div class="daily-bars" aria-label="近30天点击柱状图">
+              <div v-for="day in selectedStats.days" :key="day.date" class="bar-col" :title="`${day.date}: ${day.clicks} 次点击 / ${day.uniqueVisitors} 访客`">
+                <span class="bar-fill" :style="{ height: `${Math.max(4, (day.clicks / maxDailyClicks) * 100)}%` }" />
               </div>
             </div>
-            <div class="top-grid">
+
+            <div class="breakdown-grid">
               <div>
-                <h3>来源</h3>
-                <p v-for="[name, count] in topReferrers" :key="name"><span>{{ name }}</span><strong>{{ count }}</strong></p>
-                <p v-if="topReferrers.length === 0">暂无数据</p>
+                <h3>主要来源</h3>
+                <ul class="rank-list">
+                  <li v-for="[name, count] in topReferrers" :key="name">
+                    <span>{{ name }}</span>
+                    <strong class="mono tabular">{{ count }}</strong>
+                  </li>
+                  <li v-if="!topReferrers.length" class="muted">暂无来源记录</li>
+                </ul>
               </div>
               <div>
-                <h3>地区</h3>
-                <p v-for="[name, count] in topCountries" :key="name"><span>{{ name }}</span><strong>{{ count }}</strong></p>
-                <p v-if="topCountries.length === 0">暂无数据</p>
+                <h3>主要地区</h3>
+                <ul class="rank-list">
+                  <li v-for="[name, count] in topCountries" :key="name">
+                    <span>{{ name }}</span>
+                    <strong class="mono tabular">{{ count }}</strong>
+                  </li>
+                  <li v-if="!topCountries.length" class="muted">暂无地区记录</li>
+                </ul>
               </div>
             </div>
           </template>
@@ -397,41 +458,71 @@ onMounted(() => {
     </div>
 
     <Teleport to="body">
-      <div v-if="showForm" class="modal-overlay" @click="resetForm">
-        <form class="modal panel" role="dialog" aria-modal="true" aria-labelledby="shortlink-form-title" @click.stop @submit.prevent="submitForm">
-          <header>
+      <div v-if="showForm" class="modal-backdrop" @click="resetForm">
+        <form class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shortlink-form-title" @click.stop @submit.prevent="submitForm">
+          <div class="modal-head">
             <h2 id="shortlink-form-title">{{ editingLink ? "编辑短链" : "新建短链" }}</h2>
-            <button type="button" @click="resetForm">关闭</button>
-          </header>
+            <button class="btn btn-ghost btn-sm" type="button" @click="resetForm">关闭</button>
+          </div>
+
           <div class="modal-body">
-            <label>标题<input v-model="formData.title" required placeholder="项目首页" /></label>
-            <label>目标 URL<input v-model="formData.targetUrl" type="url" required placeholder="https://example.com" /></label>
-            <div v-if="riskLoading || riskAssessment" class="risk-panel">
-              <span v-if="riskLoading" class="status-pill">检测中</span>
+            <label class="field">
+              <span class="field-label">标题</span>
+              <input v-model="formData.title" required placeholder="项目首页" />
+            </label>
+
+            <label class="field">
+              <span class="field-label">目标 URL</span>
+              <input v-model="formData.targetUrl" type="url" required placeholder="https://example.com" />
+            </label>
+
+            <div v-if="riskLoading || riskAssessment" class="risk-box">
+              <span v-if="riskLoading" class="badge">正在检查风险…</span>
               <template v-else-if="riskAssessment">
-                <span :class="['status-pill', 'risk', riskAssessment.status]">
-                  {{ shortLinkService.riskLabel(riskAssessment.status) }} · {{ riskAssessment.score }}
-                </span>
-                <div class="risk-reasons">
-                  <span v-for="reason in riskAssessment.reasons" :key="reason.code" :class="['chip', reason.severity]">{{ reason.message }}</span>
-                  <span v-if="riskAssessment.reasons.length === 0" class="chip safe">未发现明显风险</span>
+                <div class="risk-head">
+                  <span :class="['badge', riskBadge(riskAssessment.status)]">
+                    {{ shortLinkService.riskLabel(riskAssessment.status) }} · 评分 {{ riskAssessment.score }}
+                  </span>
                 </div>
-                <label v-if="riskAssessment.status === 'warning'" class="check-line">
-                  <input v-model="riskConfirmed" type="checkbox" /> 我已确认这个警告链接仍然需要保存
+                <div class="risk-tags">
+                  <span v-for="reason in riskAssessment.reasons" :key="reason.code" class="badge">{{ reason.message }}</span>
+                  <span v-if="riskAssessment.reasons.length === 0" class="badge badge-success">未发现明显风险</span>
+                </div>
+                <label v-if="riskAssessment.status === 'warning'" class="check-row">
+                  <input v-model="riskConfirmed" type="checkbox" />
+                  <span>我已确认该提醒链接仍需保存</span>
                 </label>
               </template>
             </div>
-            <div class="form-row">
-              <label>短码<input v-model="formData.code" :disabled="!!editingLink" placeholder="留空自动生成" /></label>
-              <label>过期时间<input v-model="formData.expiresAt" type="date" /></label>
+
+            <div class="form-split">
+              <label class="field">
+                <span class="field-label">自定义短码</span>
+                <input v-model="formData.code" :disabled="!!editingLink" placeholder="留空自动生成" />
+              </label>
+              <label class="field">
+                <span class="field-label">过期日期</span>
+                <input v-model="formData.expiresAt" type="date" />
+              </label>
             </div>
-            <label>描述<textarea v-model="formData.description" rows="3" placeholder="可选备注"></textarea></label>
-            <label class="check-line"><input v-model="formData.enabled" type="checkbox" /> 启用短链</label>
+
+            <label class="field">
+              <span class="field-label">备注</span>
+              <textarea v-model="formData.description" rows="2" placeholder="可选备注" />
+            </label>
+
+            <label class="check-row">
+              <input v-model="formData.enabled" type="checkbox" />
+              <span>启用该短链</span>
+            </label>
           </div>
-          <footer>
-            <button type="button" class="btn btn-ghost" @click="resetForm">取消</button>
-            <button class="btn" type="submit" :disabled="loading || !isFormValid">{{ loading ? "保存中" : "保存" }}</button>
-          </footer>
+
+          <div class="modal-foot">
+            <button class="btn btn-secondary" type="button" @click="resetForm">取消</button>
+            <button class="btn" type="submit" :disabled="loading || !isFormValid">
+              {{ loading ? "保存中…" : "保存" }}
+            </button>
+          </div>
         </form>
       </div>
     </Teleport>
@@ -439,457 +530,268 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.login-layout {
-  min-height: calc(100vh - 180px);
+.link-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
-  gap: 28px;
-  align-items: center;
-}
-
-.login-panel,
-.modal {
-  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: 16px;
+}
+
+.link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  min-width: 0;
+}
+
+.link-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.link-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.link-titles h2 {
+  font-size: 1.04rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-titles a {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-titles a:hover {
+  color: var(--accent);
+}
+
+.link-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.short-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-subtle);
+  min-width: 0;
+}
+
+.short-bar code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  color: var(--ink);
+}
+
+.short-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.short-bar-actions button {
+  color: var(--ink-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.short-bar-actions button:hover {
+  color: var(--accent);
+}
+
+.link-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.link-stats > div {
+  padding: 10px 0;
+  display: grid;
+  gap: 2px;
+}
+
+.link-stats dt {
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+}
+
+.link-stats dd {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.link-desc {
+  color: var(--ink-secondary);
+  font-size: 0.86rem;
+}
+
+.link-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.last-seen {
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+}
+
+.link-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stats-panel {
+  margin-top: 24px;
   padding: 24px;
+  display: grid;
+  gap: 20px;
 }
 
-.login-panel h2,
-.modal h2,
-.stats-detail h2 {
-  color: var(--text);
-  font-size: 1.5rem;
-  font-weight: 800;
+.stats-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
-.login-panel p,
-.soft-alert,
-.description,
-.meta {
-  color: var(--text-soft);
+.stats-head h2 {
+  font-size: 1.25rem;
 }
 
-.head-actions,
-.modal header,
-.modal footer,
-.stats-detail header,
-.top-grid p {
+.stats-sub {
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+}
+
+.daily-bars {
+  height: 120px;
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.bar-col {
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.bar-fill {
+  width: 100%;
+  background-color: var(--accent);
+  border-radius: 2px 2px 0 0;
+}
+
+.breakdown-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.breakdown-grid h3 {
+  font-size: 0.92rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.rank-list {
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.rank-list li {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
 }
 
-.head-actions {
-  justify-content: flex-end;
-  flex-wrap: wrap;
+.rank-list li.muted {
+  color: var(--ink-muted);
 }
 
-.link-card header {
+.risk-box {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: start;
-  min-width: 0;
-}
-
-.link-card header .status-pill {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.pill-stack {
-  display: grid;
-  gap: 6px;
-  justify-items: end;
-}
-
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  margin-bottom: 18px;
-}
-
-.metric {
-  min-height: 124px;
-  display: grid;
-  align-content: end;
-  padding: 20px;
-}
-
-.metric span,
-.stats-row span,
-.daily-item span,
-.daily-item small {
-  color: var(--text-muted);
-  font-weight: 800;
-}
-
-.metric strong {
-  color: var(--accent);
-  font-size: 2.2rem;
-  line-height: 1;
-  font-weight: 800;
-}
-
-.soft-alert {
-  margin-bottom: 14px;
-  padding: 12px 14px;
-  border: 1px solid rgba(255, 107, 107, 0.35);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 107, 107, 0.08);
-}
-
-.soft-alert.success {
-  border-color: rgba(160, 140, 255, 0.35);
-  background: rgba(160, 140, 255, 0.08);
-}
-
-.soft-alert button {
-  margin-left: 10px;
-  color: var(--accent);
-  font-weight: 800;
-}
-
-.link-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 14px;
-}
-
-.link-card {
-  min-width: 0;
-  max-width: 100%;
-  display: grid;
-  gap: 16px;
-  padding: 20px;
-  box-sizing: border-box;
-}
-
-.link-card header > div {
-  min-width: 0;
-}
-
-.link-card h2 {
-  overflow: hidden;
-  color: var(--text);
-  font-size: 1.18rem;
-  font-weight: 800;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.link-card a {
-  display: block;
-  overflow: hidden;
-  color: var(--text-soft);
-  font-size: 0.82rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.status-pill.active,
-.status-pill.risk.safe {
-  border-color: rgba(160, 140, 255, 0.5);
-  color: var(--accent-2);
-}
-
-.status-pill.risk.warning {
-  border-color: rgba(242, 160, 181, 0.6);
-  color: var(--accent);
-}
-
-.status-pill.paused,
-.status-pill.expired,
-.status-pill.risk.blocked {
-  border-color: rgba(255, 107, 107, 0.6);
-  color: var(--accent-3);
-}
-
-.short-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
-  align-items: center;
-  min-width: 0;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px;
-  border: 1px solid var(--line);
+  padding: 12px 14px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.22);
+  background-color: var(--bg-subtle);
 }
 
-.short-line code {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.line-actions {
+.risk-tags {
   display: flex;
-  flex-wrap: nowrap;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.check-row {
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
+  color: var(--ink-secondary);
+  font-size: 0.86rem;
+  cursor: pointer;
 }
 
-.link-card footer.card-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  align-items: stretch;
+.check-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
 }
 
-.short-line .icon-btn {
-  width: auto;
-  min-width: 48px;
-  padding: 0 10px;
-  color: var(--text-muted);
-  font-size: 0.78rem;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.link-card footer.card-actions .btn {
-  min-height: 38px;
-  min-width: 0;
-  padding-inline: 10px;
-}
-
-.stats-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-}
-
-.stats-row span,
-.stats-overview span {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 0.78rem;
-  overflow-wrap: anywhere;
-}
-
-.stats-row strong,
-.stats-overview strong,
-.daily-item strong,
-.top-grid strong {
-  overflow-wrap: anywhere;
-  color: var(--text);
-}
-
-.empty {
-  grid-column: 1 / -1;
-}
-
-.stats-detail {
-  display: grid;
-  gap: 18px;
-  margin-top: 24px;
-  padding: 22px;
-}
-
-.stats-overview {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-}
-
-.daily-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 8px;
-}
-
-.daily-item {
-  display: grid;
-  gap: 3px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.18);
-}
-
-.top-grid {
+.form-split {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-
-.top-grid > div {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-}
-
-.top-grid h3 {
-  color: var(--text);
-  font-size: 1rem;
-}
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1500;
-  display: grid;
-  place-items: center;
-  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(12px);
-}
-
-.modal {
-  width: min(560px, 100%);
-  min-width: 0;
-  max-height: 100%;
-  max-height: min(100%, calc(100dvh - 40px));
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 0;
-  padding: 0;
-  overflow: hidden;
-  background: linear-gradient(150deg, var(--bg-strong), var(--bg));
-}
-
-.modal > header,
-.modal > footer {
-  padding: 20px 24px;
-}
-
-.modal > header {
-  border-bottom: 1px solid var(--line);
-}
-
-.modal > footer {
-  border-top: 1px solid var(--line);
-}
-
-.modal-body {
-  display: grid;
-  gap: 16px;
-  min-height: 0;
-  min-width: 0;
-  padding: 20px 24px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--accent-2) transparent;
-}
-
-.modal input,
-.modal textarea,
-.modal label,
-.risk-panel {
-  min-width: 0;
-}
-
-.modal .chip {
-  overflow-wrap: anywhere;
-}
-
-.modal label {
-  display: grid;
-  gap: 8px;
-  color: var(--text-muted);
-  font-size: 0.86rem;
-  font-weight: 800;
-}
-
-.risk-panel {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.22);
-}
-
-.risk-reasons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chip.safe {
-  border-color: rgba(160, 140, 255, 0.42);
-  color: var(--accent-2);
-}
-
-.chip.warning {
-  border-color: rgba(242, 160, 181, 0.5);
-  color: var(--accent);
-}
-
-.chip.blocked {
-  border-color: rgba(255, 107, 107, 0.5);
-  color: var(--accent-3);
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
-.check-line {
-  display: flex !important;
-  align-items: center;
-  justify-content: flex-start;
-}
-
-.check-line input {
-  width: auto;
-}
-
-.danger {
-  color: var(--accent-3);
-}
-
-@media (max-width: 760px) {
-  .login-layout,
-  .metrics,
-  .stats-overview,
-  .top-grid,
-  .form-row {
+@media (max-width: 720px) {
+  .breakdown-grid,
+  .form-split {
     grid-template-columns: 1fr;
   }
-
-  .stats-row {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .link-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .short-line {
-    grid-template-columns: 1fr;
-  }
-
-  .line-actions {
-    justify-content: stretch;
-  }
-
-  .line-actions .icon-btn {
-    flex: 1 1 0;
-  }
 }
-
 </style>

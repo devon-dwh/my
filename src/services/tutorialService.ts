@@ -1,35 +1,23 @@
-import { getApiBaseUrl, verifyAdminToken } from './adminAuthService'
-
-/**
- * Tutorial Authentication Service
- * Handles password protection for the private tutorial page
- */
+import {
+  clearAdminToken as clearSharedAdminToken,
+  getAdminToken as getSharedAdminToken,
+  setAdminToken as setSharedAdminToken,
+  verifyAdminToken,
+} from './adminAuthService'
 
 class TutorialService {
-  private tutorialToken: string | null = null
-  private baseUrl = getApiBaseUrl()
-
-  // 设置教程令牌
   setTutorialToken(token: string) {
-    this.tutorialToken = token
-    localStorage.setItem('tutorial_token', token)
+    setSharedAdminToken(token)
   }
 
-  // 获取教程令牌
   getTutorialToken(): string | null {
-    if (!this.tutorialToken) {
-      this.tutorialToken = localStorage.getItem('tutorial_token')
-    }
-    return this.tutorialToken
+    return getSharedAdminToken()
   }
 
-  // 清除教程令牌
   clearTutorialToken() {
-    this.tutorialToken = null
-    localStorage.removeItem('tutorial_token')
+    clearSharedAdminToken()
   }
 
-  // 验证教程密码
   async verifyTutorialPassword(password: string): Promise<boolean> {
     const previousToken = this.getTutorialToken()
     const nextToken = password.trim()
@@ -44,7 +32,6 @@ class TutorialService {
     return true
   }
 
-  // 检查是否已认证
   async isAuthenticated(): Promise<boolean> {
     const token = this.getTutorialToken()
     if (!token) return false
@@ -52,5 +39,4 @@ class TutorialService {
   }
 }
 
-// 导出单例实例
 export const tutorialService = new TutorialService()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useTheme } from "../composables/useTheme";
 import { getApiBaseUrl } from "../services/adminAuthService";
 
 declare global {
@@ -19,6 +20,7 @@ const emit = defineEmits<{
   configured: [required: boolean];
 }>();
 
+const { theme } = useTheme();
 const container = ref<HTMLElement | null>(null);
 const widgetId = ref<string | null>(null);
 const siteKey = ref<string | null>(null);
@@ -91,7 +93,7 @@ const mountWidget = async () => {
 
     widgetId.value = window.turnstile.render(container.value, {
       sitekey: siteKey.value,
-      theme: "dark",
+      theme: theme.value,
       callback: (token: string) => emit("verified", token),
       "expired-callback": () => emit("expired"),
       "error-callback": () => {
@@ -143,15 +145,15 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .turnstile-shell {
-  min-height: 78px;
+  min-height: 76px;
   display: grid;
   align-items: center;
   justify-items: start;
   gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--line);
+  padding: 10px 12px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.2);
+  background-color: var(--bg-subtle);
 }
 
 .turnstile-slot {
@@ -160,12 +162,11 @@ onBeforeUnmount(() => {
 }
 
 .turnstile-hint {
-  color: var(--text-soft);
-  font-size: 0.82rem;
-  font-weight: 800;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
 }
 
 .turnstile-hint--error {
-  color: var(--accent-3);
+  color: var(--danger);
 }
 </style>

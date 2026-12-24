@@ -5,15 +5,28 @@
   <meta charset="UTF-8">
   <link rel="icon" href="/favicon.ico">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="空空的深夜手帐——作品、状态、留言和一点星光。">
-  <meta name="keywords" content="空空, 个人网站, 手帐, 作品集, 星光">
-  <meta property="og:title" content="空空的深夜手帐">
-  <meta property="og:description" content="空空的深夜手帐——作品、状态、留言和一点星光。">
+  <meta name="description" content="Devon 的个人主页与工具工作台：作品入口、站点状态、留言与日常自用工具。">
+  <meta name="keywords" content="Devon, 个人主页, 开发者, 作品集, 工具箱">
+  <meta property="og:title" content="Devon">
+  <meta property="og:description" content="Devon 的个人主页与工具工作台：作品入口、站点状态、留言与日常自用工具。">
   <meta property="og:type" content="website">
-  <meta name="theme-color" content="#0a0c18">
+  <meta name="theme-color" content="#F8F7F4">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <title>空空的深夜手帐</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <title>Devon</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('devon-theme');
+        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0E0E0D' : '#F8F7F4');
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
 <body>

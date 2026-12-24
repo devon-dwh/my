@@ -1,344 +1,489 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import { useTheme } from "../composables/useTheme";
 
 defineOptions({ name: "SiteNavbar" });
 
-const isScrolled = ref(false);
-const isMenuOpen = ref(false);
+const emit = defineEmits<{ "open-palette": [] }>();
+
 const route = useRoute();
 const router = useRouter();
+const { theme, toggleTheme } = useTheme();
 
-const links = [
-  { label: "首页", meta: "Home", to: "/", section: "home" },
-  { label: "作品", meta: "Works", to: "/", section: "projects" },
-  { label: "状态", meta: "Now", to: "/", section: "status" },
-  { label: "留言", meta: "Letters", to: "/messages" },
+const mobileOpen = ref(false);
+const toolsOpen = ref(false);
+const toolsMenuRef = ref<HTMLElement | null>(null);
+
+const tools = [
+  { label: "AI 生图", desc: "文生图工作室", to: "/generate-image" },
+  { label: "图片空间", desc: "R2 图库管理", to: "/image" },
+  { label: "网站收藏", desc: "常用工具导航", to: "/bookmarks" },
+  { label: "短链中心", desc: "短码生成与统计", to: "/links" },
+  { label: "API 密钥", desc: "密钥与余额管理", to: "/apikeys" },
+  { label: "访问分析", desc: "实时日志与日报", to: "/visits" },
+  { label: "技术笔记", desc: "私有文档归档", to: "/tutorial" },
+  { label: "收藏后台", desc: "维护书签数据", to: "/admin" },
 ];
 
-const closeMenu = () => {
-  isMenuOpen.value = false;
+const isToolRoute = computed(() => tools.some((item) => item.to === route.path));
+
+const closeAll = () => {
+  mobileOpen.value = false;
+  toolsOpen.value = false;
   document.body.style.overflow = "";
 };
 
-const toggleMenu = () => {
-  isMenuOpen.value = !isMenuOpen.value;
-  document.body.style.overflow = isMenuOpen.value ? "hidden" : "";
+const toggleMobile = () => {
+  mobileOpen.value = !mobileOpen.value;
+  toolsOpen.value = false;
+  document.body.style.overflow = mobileOpen.value ? "hidden" : "";
 };
 
-const navigateHome = async (sectionId = "home") => {
-  closeMenu();
+const navigateSection = async (sectionId: string) => {
+  closeAll();
   if (route.path !== "/") {
     await router.push("/");
-    window.setTimeout(() => document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" }), 120);
+    window.setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
+    }, 100);
     return;
   }
   document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
 };
 
-const handleScroll = () => {
-  isScrolled.value = window.scrollY > 18;
+const handleDocumentClick = (event: MouseEvent) => {
+  if (toolsOpen.value && toolsMenuRef.value && !toolsMenuRef.value.contains(event.target as Node)) {
+    toolsOpen.value = false;
+  }
+};
+
+const handleKeydown = (event: KeyboardEvent) => {
+  if (event.key === "Escape") closeAll();
 };
 
 onMounted(() => {
-  window.addEventListener("scroll", handleScroll, { passive: true });
-  handleScroll();
+  document.addEventListener("click", handleDocumentClick);
+  window.addEventListener("keydown", handleKeydown);
 });
 
 onUnmounted(() => {
-  window.removeEventListener("scroll", handleScroll);
+  document.removeEventListener("click", handleDocumentClick);
+  window.removeEventListener("keydown", handleKeydown);
   document.body.style.overflow = "";
 });
 
-watch(() => route.fullPath, closeMenu);
+watch(() => route.fullPath, closeAll);
 </script>
 
 <template>
-  <header :class="['navbar', { scrolled: isScrolled }]">
-    <div class="container navbar-inner">
-      <button class="brand-seal" type="button" aria-label="回到首页" @click="navigateHome('home')">空</button>
+  <header class="site-header">
+    <div class="container header-inner">
+      <RouterLink class="brand" to="/" aria-label="Devon 首页">
+        <span class="brand-mark" aria-hidden="true">D</span>
+        <span class="brand-name">Devon</span>
+      </RouterLink>
 
-      <nav class="nav-desktop" aria-label="主导航">
-        <template v-for="link in links" :key="link.label">
-          <button v-if="link.section" class="nav-link" type="button" @click="navigateHome(link.section)">
-            <span>{{ link.label }}</span>
-            <small>{{ link.meta }}</small>
+      <nav class="nav-primary" aria-label="主导航">
+        <RouterLink class="nav-item" :class="{ active: route.path === '/' }" to="/">首页</RouterLink>
+        <button class="nav-item" type="button" @click="navigateSection('projects')">作品</button>
+        <RouterLink class="nav-item" :class="{ active: route.path === '/messages' }" to="/messages">留言</RouterLink>
+
+        <div ref="toolsMenuRef" class="tools-dropdown">
+          <button
+            class="nav-item nav-trigger"
+            :class="{ active: isToolRoute || toolsOpen }"
+            type="button"
+            :aria-expanded="toolsOpen"
+            aria-haspopup="menu"
+            @click="toolsOpen = !toolsOpen"
+          >
+            <span>工作台</span>
+            <svg class="chevron" :class="{ open: toolsOpen }" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </button>
-          <RouterLink v-else class="nav-link" :to="link.to">
-            <span>{{ link.label }}</span>
-            <small>{{ link.meta }}</small>
-          </RouterLink>
-        </template>
+
+          <div v-if="toolsOpen" class="dropdown-panel" role="menu">
+            <RouterLink
+              v-for="tool in tools"
+              :key="tool.to"
+              class="dropdown-item"
+              :class="{ active: route.path === tool.to }"
+              :to="tool.to"
+              role="menuitem"
+            >
+              <strong>{{ tool.label }}</strong>
+              <span>{{ tool.desc }}</span>
+            </RouterLink>
+          </div>
+        </div>
       </nav>
 
-      <button
-        class="menu-btn"
-        :class="{ open: isMenuOpen }"
-        type="button"
-        :aria-expanded="isMenuOpen"
-        aria-controls="mobile-navigation"
-        aria-label="打开菜单"
-        @click="toggleMenu"
-      >
-        <span></span>
-        <span></span>
-      </button>
+      <div class="header-utils">
+        <button
+          class="cmd-trigger"
+          type="button"
+          aria-label="打开命令面板"
+          @click="emit('open-palette')"
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M13.5 13.5L17 17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <span class="cmd-label">跳转</span>
+          <kbd class="mono">⌘K</kbd>
+        </button>
+
+        <button
+          class="util-btn"
+          type="button"
+          :aria-label="theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'"
+          @click="toggleTheme"
+        >
+          <svg v-if="theme === 'dark'" viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <svg v-else viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M16.2 12.6A6.5 6.5 0 0 1 7.4 3.8a6.5 6.5 0 1 0 8.8 8.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+          </svg>
+        </button>
+
+        <button
+          class="util-btn mobile-toggle"
+          type="button"
+          :aria-expanded="mobileOpen"
+          aria-controls="mobile-drawer"
+          aria-label="打开菜单"
+          @click="toggleMobile"
+        >
+          <svg v-if="!mobileOpen" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M3.5 6.5h13M3.5 13.5h13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <svg v-else viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
     </div>
 
-    <div id="mobile-navigation" class="mobile-panel" :class="{ open: isMenuOpen }">
-      <div class="container mobile-links">
-        <template v-for="link in links" :key="link.label">
-          <button v-if="link.section" class="mobile-link" type="button" @click="navigateHome(link.section)">
-            {{ link.label }}
-          </button>
-          <RouterLink v-else class="mobile-link" :to="link.to">
-            {{ link.label }}
+    <div v-if="mobileOpen" id="mobile-drawer" class="mobile-drawer">
+      <div class="container mobile-drawer-inner">
+        <div class="mobile-group">
+          <RouterLink class="mobile-link" to="/">首页</RouterLink>
+          <button class="mobile-link" type="button" @click="navigateSection('projects')">作品</button>
+          <RouterLink class="mobile-link" to="/messages">留言</RouterLink>
+        </div>
+
+        <div class="mobile-divider" />
+
+        <div class="mobile-tools-grid">
+          <RouterLink
+            v-for="tool in tools"
+            :key="tool.to"
+            class="mobile-tool"
+            :class="{ active: route.path === tool.to }"
+            :to="tool.to"
+          >
+            <strong>{{ tool.label }}</strong>
+            <span>{{ tool.desc }}</span>
           </RouterLink>
-        </template>
+        </div>
       </div>
     </div>
   </header>
 </template>
 
 <style scoped>
-.navbar {
-  position: fixed;
-  inset: auto 0 calc(16px + env(safe-area-inset-bottom));
+.site-header {
+  position: sticky;
+  top: 0;
   z-index: 1000;
-  pointer-events: none;
+  background-color: var(--header-bg);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(12px);
 }
 
-.navbar-inner {
-  height: 70px;
+.header-inner {
+  height: 60px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
   gap: 10px;
-  padding: 8px 8px 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: rgba(10, 12, 24, 0.42);
-  box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(14px);
-  transition: background var(--transition), border-color var(--transition), box-shadow var(--transition);
-  pointer-events: auto;
+  flex-shrink: 0;
 }
 
-.navbar.scrolled .navbar-inner {
-  border-color: var(--line-strong);
-  background: rgba(9, 10, 20, 0.62);
-  backdrop-filter: blur(18px);
-}
-
-.brand-seal {
-  flex: none;
-  width: 44px;
-  height: 44px;
+.brand-mark {
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
-  border: 1.5px solid rgba(242, 160, 181, 0.75);
-  border-radius: 10px;
-  color: var(--accent);
-  font-size: 1.3rem;
-  font-weight: 900;
-  line-height: 1;
-  transform: rotate(-4deg);
-  transition: transform var(--transition), background var(--transition), color var(--transition);
+  border-radius: var(--radius-xs);
+  background-color: var(--ink);
+  color: var(--bg);
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 800;
+  transition: background-color var(--t-fast), color var(--t-fast);
 }
 
-.brand-seal:hover {
-  transform: rotate(4deg) scale(1.06);
-  background: var(--accent);
+.brand:hover .brand-mark {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
-.nav-desktop {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: center;
-  gap: 6px;
-}
-
-.nav-link {
-  position: relative;
-  top: 0;
-  min-width: 0;
-  width: 100%;
-  height: 54px;
+.nav-primary {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
   align-items: center;
-  gap: 2px;
-  padding: 0 8px;
-  margin: 0;
-  border: 0;
-  background: transparent;
+  gap: 4px;
+}
+
+.nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-size: 0.9rem;
+  color: var(--ink-secondary);
+  font-size: 0.88rem;
+  font-weight: 500;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+
+.nav-item:hover,
+.nav-item.active {
+  color: var(--ink);
+  background-color: var(--bg-subtle);
+}
+
+.nav-item.active {
   font-weight: 600;
-  text-align: center;
-  transition: color var(--transition), background var(--transition), top var(--transition);
 }
 
-.nav-link span,
-.nav-link small {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: center;
-  line-height: 1;
+.tools-dropdown {
+  position: relative;
 }
 
-.nav-link small {
-  color: var(--text-soft);
-  font-size: 0.6rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  transition: color var(--transition);
+.chevron {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--t-fast);
 }
 
-.nav-link:hover,
-.nav-link.router-link-active {
-  background:
-    radial-gradient(circle at 50% 0%, rgba(242, 160, 181, 0.18), transparent 58%),
-    rgba(242, 236, 223, 0.07);
-  color: var(--text);
-  top: -4px;
+.chevron.open {
+  transform: rotate(180deg);
 }
 
-.nav-link:hover small,
-.nav-link.router-link-active small {
-  color: rgba(242, 236, 223, 0.66);
-}
-
-.nav-link.router-link-active::after {
-  content: "";
+.dropdown-panel {
   position: absolute;
+  top: calc(100% + 10px);
   left: 50%;
-  bottom: 5px;
-  width: 28px;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--accent);
-  box-shadow: 0 0 14px var(--accent-glow);
   transform: translateX(-50%);
+  width: 440px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
 }
 
-.menu-btn {
-  display: none;
-  width: 42px;
-  height: 42px;
+.dropdown-item {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--t-fast);
+}
+
+.dropdown-item:hover,
+.dropdown-item.active {
+  background-color: var(--bg-subtle);
+}
+
+.dropdown-item strong {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dropdown-item.active strong {
+  color: var(--accent);
+}
+
+.dropdown-item span {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.header-utils {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cmd-trigger {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-elevated);
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  transition: border-color var(--t-fast), color var(--t-fast);
+}
+
+.cmd-trigger:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.cmd-trigger svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cmd-trigger kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background-color: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 0.7rem;
+}
+
+.util-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-direction: column;
-  gap: 7px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: rgba(242, 236, 223, 0.05);
-  transition: background var(--transition), border-color var(--transition);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-elevated);
+  color: var(--ink-secondary);
+  transition: border-color var(--t-fast), color var(--t-fast), background-color var(--t-fast);
 }
 
-.menu-btn:hover,
-.menu-btn.open {
-  border-color: rgba(242, 160, 181, 0.45);
-  background: rgba(242, 236, 223, 0.1);
+.util-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+  background-color: var(--bg-subtle);
 }
 
-.menu-btn span {
-  width: 18px;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--text);
-  transition: transform var(--transition);
+.util-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
-.menu-btn.open span:first-child {
-  transform: translateY(4.5px) rotate(45deg);
+.mobile-toggle {
+  display: none;
 }
 
-.menu-btn.open span:last-child {
-  transform: translateY(-4.5px) rotate(-45deg);
+.mobile-drawer {
+  border-top: 1px solid var(--border);
+  background-color: var(--bg-elevated);
+  max-height: calc(100dvh - 60px);
+  overflow-y: auto;
 }
 
-.mobile-panel {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(100% + 10px);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(14px);
-  transition: opacity var(--transition), transform var(--transition);
-}
-
-.mobile-links {
+.mobile-drawer-inner {
+  padding: 16px 0 28px;
   display: grid;
-  gap: 7px;
-  padding: 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  background: rgba(9, 10, 20, 0.9);
-  box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(18px);
+  gap: 16px;
+}
+
+.mobile-group {
+  display: grid;
+  gap: 4px;
 }
 
 .mobile-link {
-  min-height: 46px;
   display: flex;
   align-items: center;
-  border-radius: var(--radius);
-  padding: 0 14px;
-  color: var(--text-muted);
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: 0.96rem;
   font-weight: 600;
-  transition: background var(--transition), color var(--transition), transform var(--transition);
+  text-align: left;
 }
 
-.mobile-link.router-link-active,
 .mobile-link:hover {
-  background: rgba(242, 236, 223, 0.08);
-  color: var(--text);
-  transform: translateX(2px);
+  background-color: var(--bg-subtle);
 }
 
-@media (max-width: 760px) {
-  .navbar {
-    inset: auto 0 calc(12px + env(safe-area-inset-bottom));
-  }
+.mobile-divider {
+  height: 1px;
+  background-color: var(--border);
+}
 
-  .navbar-inner {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    height: 58px;
-    padding: 8px 10px;
-  }
+.mobile-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
 
-  .brand-seal {
-    width: 38px;
-    height: 38px;
-    font-size: 1.1rem;
-  }
+.mobile-tool {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg);
+}
 
-  .nav-desktop {
+.mobile-tool.active {
+  border-color: var(--accent);
+}
+
+.mobile-tool strong {
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.mobile-tool span {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 780px) {
+  .nav-primary,
+  .cmd-label,
+  .cmd-trigger kbd {
     display: none;
   }
 
-  .menu-btn {
-    display: flex;
+  .cmd-trigger {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
   }
 
-  .mobile-panel.open {
-    opacity: 1;
-    pointer-events: auto;
-    transform: translateY(0);
+  .mobile-toggle {
+    display: inline-flex;
   }
 }
 </style>

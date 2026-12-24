@@ -1,21 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
-import gsap from "gsap";
-import ScrollTrigger from "gsap/ScrollTrigger";
+import { computed, onMounted, ref } from "vue";
 import imageService, { type GalleryImage } from "../services/imageService";
 
-gsap.registerPlugin(ScrollTrigger);
-
 interface GalleryItem {
-  id: string | number;
+  id: string;
   src: string;
   title: string;
   alt: string;
   tone: string;
-  remote?: GalleryImage;
+  remote: GalleryImage;
 }
 
-const pageRef = ref<HTMLElement | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
@@ -30,58 +25,17 @@ const uploading = ref(false);
 const deleting = ref(false);
 const uploadFile = ref<File | null>(null);
 const uploadForm = ref({ title: "", alt: "", tone: "图片存储" });
-let gsapContext: gsap.Context | null = null;
 
-const images = computed<GalleryItem[]>(() => remoteImages.value.map((image) => ({
-  id: image.id,
-  src: image.url,
-  title: image.title,
-  alt: image.alt,
-  tone: image.tone,
-  remote: image,
-})));
-
-const animateCards = async () => {
-  const page = pageRef.value;
-  if (!page) return;
-  gsapContext?.revert();
-  await nextTick();
-
-  gsapContext = gsap.context(() => {
-    gsap.timeline({ defaults: { ease: "power3.out" } }).from(".image-hero > *", {
-      opacity: 0,
-      y: 24,
-      duration: 0.72,
-      stagger: 0.08,
-    });
-
-    gsap.utils.toArray<HTMLElement>(".image-card").forEach((card, index) => {
-      gsap.from(card, {
-        opacity: 0,
-        y: 34,
-        scale: 0.94,
-        duration: 0.62,
-        delay: (index % 6) * 0.035,
-        ease: "power2.out",
-        scrollTrigger: {
-          trigger: card,
-          start: "top 88%",
-        },
-      });
-
-      gsap.to(card.querySelector("img"), {
-        yPercent: -6,
-        ease: "none",
-        scrollTrigger: {
-          trigger: card,
-          start: "top bottom",
-          end: "bottom top",
-          scrub: true,
-        },
-      });
-    });
-  }, page);
-};
+const images = computed<GalleryItem[]>(() =>
+  remoteImages.value.map((image) => ({
+    id: image.id,
+    src: image.url,
+    title: image.title,
+    alt: image.alt,
+    tone: image.tone,
+    remote: image,
+  })),
+);
 
 const loadImages = async () => {
   if (!isAuthenticated.value) return;
@@ -100,7 +54,6 @@ const loadImages = async () => {
     }
   }
   loading.value = false;
-  await animateCards();
 };
 
 const authenticate = async () => {
@@ -161,6 +114,15 @@ const uploadImage = async () => {
   uploading.value = false;
 };
 
+const copyUrl = async (url: string) => {
+  try {
+    await navigator.clipboard.writeText(url);
+    notice.value = "图片直链已复制";
+  } catch {
+    error.value = "复制失败，请检查浏览器剪贴板权限";
+  }
+};
+
 const showDelete = (image: GalleryImage) => {
   deletingImage.value = image;
 };
@@ -188,119 +150,154 @@ onMounted(async () => {
   if (adminToken.value.trim()) await authenticate();
   else authChecked.value = true;
 });
-
-onUnmounted(() => {
-  gsapContext?.revert();
-});
 </script>
 
 <template>
-  <div ref="pageRef" class="image-page">
-    <section class="container image-hero">
-      <div>
-        <span class="page-tag">Gallery</span>
-        <h1 class="page-title">图片空间</h1>
-        <p class="page-sub">验证后进入图库，上传、整理和清理属于空空的影像素材。</p>
-      </div>
-      <div v-if="isAuthenticated" class="hero-actions">
-        <button class="btn btn-ghost" :disabled="loading" @click="loadImages">
-          {{ loading ? "同步中" : "同步图库" }}
-        </button>
-        <button class="btn" @click="adminOpen = true">上传图片</button>
-        <button class="btn btn-ghost" @click="logout">退出</button>
-      </div>
-    </section>
+  <div class="page-shell">
+    <div class="container">
+      <section v-if="!isAuthenticated" class="auth-gate">
+        <div>
+          <h1 class="page-title">图片空间</h1>
+          <p class="page-lead">验证后进入 R2 私有图库，上传、复制直链或清理属于 Devon 的影像素材。</p>
+        </div>
+        <form class="auth-card surface" @submit.prevent="authenticate">
+          <h2>进入图片空间</h2>
+          <label class="field">
+            <span class="field-label">管理员密码</span>
+            <input
+              v-model="adminToken"
+              type="password"
+              placeholder="输入密码"
+              :disabled="authenticating"
+              autocomplete="current-password"
+            />
+          </label>
+          <p v-if="!authChecked && authenticating" class="field-hint">正在验证已保存凭据…</p>
+          <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
+          <button class="btn" type="submit" :disabled="authenticating || !adminToken.trim()">
+            {{ authenticating ? "验证中…" : "解锁图库" }}
+          </button>
+        </form>
+      </section>
 
-    <section v-if="!isAuthenticated" class="container auth-section">
-      <form class="auth-panel panel" @submit.prevent="authenticate">
-        <span class="section-kicker">Access</span>
-        <h2>进入图片空间</h2>
-        <input
-          v-model="adminToken"
-          type="password"
-          placeholder="访问密码"
-          :disabled="authenticating"
-          autocomplete="current-password"
-        />
-        <button class="btn" type="submit" :disabled="authenticating || !adminToken.trim()">
-          {{ authenticating ? "验证中" : "进入" }}
-        </button>
-        <p v-if="!authChecked && authenticating" class="auth-hint">正在验证已保存的访问凭据</p>
-        <p v-if="error" class="auth-error">{{ error }}</p>
-      </form>
-    </section>
-
-    <section v-else class="container image-grid-section">
-      <p v-if="notice" class="soft-alert success">{{ notice }} <button @click="notice = null">关闭</button></p>
-      <p v-if="error" class="soft-alert">{{ error }} <button @click="error = null">关闭</button></p>
-      <div v-if="loading" class="state-box panel gallery-empty">
-        <div class="spinner"></div>
-        <p>正在同步图库</p>
-      </div>
-      <div v-else-if="images.length" class="image-grid">
-        <article
-          v-for="(image, index) in images"
-          :key="image.id"
-          class="image-card"
-          :class="{ wide: index % 11 === 0, tall: index % 7 === 6 }"
-        >
-          <img :src="image.src" :alt="image.alt" loading="lazy" />
-          <div class="image-meta">
-            <strong>{{ image.title }}</strong>
-            <span>{{ image.tone }}</span>
+      <template v-else>
+        <header class="page-head">
+          <div>
+            <h1 class="page-title">图片空间</h1>
+            <p class="page-lead">托管于 Cloudflare R2，共 {{ images.length }} 张图片。</p>
           </div>
-          <button v-if="image.remote" class="delete-image" @click="showDelete(image.remote)">删除</button>
-        </article>
-      </div>
-      <div v-else class="state-box panel gallery-empty">
-        <p>还没有上传图片，点击右上角“上传图片”把第一张加入图库。</p>
-      </div>
-    </section>
+          <div class="page-actions">
+            <button class="btn" type="button" @click="adminOpen = true">上传图片</button>
+            <button class="btn btn-secondary" type="button" :disabled="loading" @click="loadImages">
+              {{ loading ? "同步中…" : "刷新" }}
+            </button>
+            <button class="btn btn-ghost" type="button" @click="logout">退出</button>
+          </div>
+        </header>
+
+        <div v-if="notice" class="alert alert-success" role="status">
+          <span>{{ notice }}</span>
+          <button class="alert-dismiss" type="button" @click="notice = null">关闭</button>
+        </div>
+
+        <div v-if="error" class="alert" role="alert">
+          <span>{{ error }}</span>
+          <button class="alert-dismiss" type="button" @click="error = null">关闭</button>
+        </div>
+
+        <div v-if="loading" class="state-box surface">
+          <div class="spinner" />
+          <p>正在同步图库…</p>
+        </div>
+
+        <div v-else-if="images.length" class="gallery-grid">
+          <figure v-for="image in images" :key="image.id" class="gallery-item surface">
+            <div class="gallery-frame">
+              <img :src="image.src" :alt="image.alt" loading="lazy" />
+            </div>
+            <figcaption class="gallery-caption">
+              <div class="caption-info">
+                <strong>{{ image.title }}</strong>
+                <span class="badge">{{ image.tone }}</span>
+              </div>
+              <div class="caption-actions">
+                <button class="btn btn-ghost btn-sm" type="button" @click="copyUrl(image.src)">复制链接</button>
+                <button class="btn btn-danger btn-sm" type="button" @click="showDelete(image.remote)">删除</button>
+              </div>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div v-else class="state-box surface">
+          <p>图库为空，点击右上角上传第一张图片。</p>
+        </div>
+      </template>
+    </div>
 
     <Teleport to="body">
-      <div v-if="adminOpen" class="modal-overlay" @click="adminOpen = false">
-        <form class="upload-modal panel" @click.stop @submit.prevent="uploadImage">
-          <header>
-            <div>
-              <span class="section-kicker">图片存储</span>
-              <h2>上传图片</h2>
+      <div v-if="adminOpen" class="modal-backdrop" @click="adminOpen = false">
+        <form class="modal-card" role="dialog" aria-modal="true" @click.stop @submit.prevent="uploadImage">
+          <div class="modal-head">
+            <h2>上传图片</h2>
+            <button class="btn btn-ghost btn-sm" type="button" @click="adminOpen = false">关闭</button>
+          </div>
+
+          <div class="modal-body">
+            <div class="field">
+              <span class="field-label">图片文件</span>
+              <input id="gallery-file" class="sr-file" type="file" accept="image/*" required @change="selectFile" />
+              <label class="file-drop" for="gallery-file">
+                <span>{{ uploadFile ? uploadFile.name : "选择 JPG / PNG / WebP / GIF / AVIF 图片" }}</span>
+                <span class="btn btn-secondary btn-sm">浏览文件</span>
+              </label>
             </div>
-            <button type="button" @click="adminOpen = false">关闭</button>
-          </header>
-          <label>
-            图片文件
-            <input id="gallery-file" class="file-input" type="file" accept="image/*" required @change="selectFile" />
-            <label class="file-picker" for="gallery-file">
-              <span>{{ uploadFile ? uploadFile.name : "选择图片" }}</span>
-              <strong>浏览</strong>
+
+            <label class="field">
+              <span class="field-label">标题</span>
+              <input v-model="uploadForm.title" placeholder="图片标题" />
             </label>
-          </label>
-          <label>标题<input v-model="uploadForm.title" placeholder="图片标题" /></label>
-          <label>替代文本<input v-model="uploadForm.alt" placeholder="用于无障碍和加载失败时展示" /></label>
-          <label>标签<input v-model="uploadForm.tone" placeholder="图片存储" /></label>
-          <footer>
-            <button type="button" class="btn btn-ghost" @click="adminOpen = false">取消</button>
-            <button class="btn" :disabled="uploading || !uploadFile">{{ uploading ? "上传中" : "上传图片" }}</button>
-          </footer>
+
+            <label class="field">
+              <span class="field-label">替代文本</span>
+              <input v-model="uploadForm.alt" placeholder="用于无障碍和加载失败展示" />
+            </label>
+
+            <label class="field">
+              <span class="field-label">标签</span>
+              <input v-model="uploadForm.tone" placeholder="图片存储" />
+            </label>
+          </div>
+
+          <div class="modal-foot">
+            <button class="btn btn-secondary" type="button" @click="adminOpen = false">取消</button>
+            <button class="btn" type="submit" :disabled="uploading || !uploadFile">
+              {{ uploading ? "上传中…" : "开始上传" }}
+            </button>
+          </div>
         </form>
       </div>
     </Teleport>
 
     <Teleport to="body">
-      <div v-if="deletingImage" class="modal-overlay" @click="closeDelete">
-        <form class="delete-modal panel" @click.stop @submit.prevent="deleteImage">
-          <header>
-            <div>
-              <span class="section-kicker">Delete</span>
-              <h2>删除图片</h2>
-            </div>
-            <button type="button" @click="closeDelete">关闭</button>
-          </header>
-          <p>确认删除“{{ deletingImage.title }}”？此操作会同时删除对象存储中的图片文件。</p>
-          <footer>
-            <button type="button" class="btn btn-ghost" @click="closeDelete">取消</button>
-            <button class="btn danger-btn" :disabled="deleting">{{ deleting ? "删除中" : "确认删除" }}</button>
-          </footer>
+      <div v-if="deletingImage" class="modal-backdrop" @click="closeDelete">
+        <form class="modal-card delete-dialog" role="dialog" aria-modal="true" @click.stop @submit.prevent="deleteImage">
+          <div class="modal-head">
+            <h2>删除图片</h2>
+            <button class="btn btn-ghost btn-sm" type="button" @click="closeDelete">关闭</button>
+          </div>
+
+          <div class="modal-body">
+            <p class="delete-copy">
+              确认删除「{{ deletingImage.title }}」？此操作会同时移除 R2 对象存储中的原始文件，无法恢复。
+            </p>
+          </div>
+
+          <div class="modal-foot">
+            <button class="btn btn-secondary" type="button" @click="closeDelete">取消</button>
+            <button class="btn btn-danger" type="submit" :disabled="deleting">
+              {{ deleting ? "删除中…" : "确认删除" }}
+            </button>
+          </div>
         </form>
       </div>
     </Teleport>
@@ -308,228 +305,62 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.image-page {
-  min-height: 100vh;
-  padding: 112px 0 72px;
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
 }
 
-.image-hero {
+.gallery-item {
+  overflow: hidden;
   display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 18px;
+  flex-direction: column;
 }
 
-.image-hero .page-title {
-  margin-top: 0;
+.gallery-frame {
+  aspect-ratio: 4 / 3;
+  background-color: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
 }
 
-.hero-actions,
-.upload-modal header,
-.upload-modal footer,
-.delete-modal header,
-.delete-modal footer {
+.gallery-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gallery-caption {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.caption-info {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
 
-.auth-section {
-  min-height: calc(100vh - 320px);
-  display: grid;
-  place-items: center;
-  margin-top: 18px;
-}
-
-.auth-panel {
-  width: min(420px, 100%);
-  display: grid;
-  gap: 16px;
-  padding: 24px;
-}
-
-.auth-panel h2 {
-  color: var(--text);
-  font-size: 1.5rem;
-  font-weight: 800;
-}
-
-.auth-hint,
-.auth-error {
-  color: var(--text-soft);
-}
-
-.image-grid-section {
-  margin-top: 18px;
-}
-
-.soft-alert {
-  margin-bottom: 14px;
-  padding: 12px 14px;
-  border: 1px solid rgba(255, 107, 107, 0.35);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 107, 107, 0.08);
-  color: var(--text-soft);
-}
-
-.soft-alert.success {
-  border-color: rgba(160, 140, 255, 0.35);
-  background: rgba(160, 140, 255, 0.08);
-}
-
-.soft-alert button {
-  margin-left: 10px;
-  color: var(--accent);
-  font-weight: 800;
-}
-
-.gallery-empty {
-  min-height: 320px;
-  display: grid;
-  place-items: center;
-  padding: 28px;
-  color: var(--text-muted);
-  font-weight: 800;
-  text-align: center;
-}
-
-.image-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-flow: dense;
-  gap: 16px;
-}
-
-.image-card {
-  position: relative;
-  min-height: 260px;
+.caption-info strong {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ink);
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.045);
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.18);
-}
-
-.image-card.wide {
-  grid-column: span 2;
-}
-
-.image-card.tall {
-  grid-row: span 2;
-  min-height: 536px;
-}
-
-.image-card img {
-  width: 100%;
-  height: 100%;
-  min-height: inherit;
-  object-fit: cover;
-  filter: saturate(1.06) contrast(1.02);
-  transition: transform 600ms ease, filter 600ms ease;
-}
-
-.image-card:hover img {
-  transform: scale(1.05);
-  filter: saturate(1.14) contrast(1.05);
-}
-
-.image-meta {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--radius-sm);
-  background: rgba(8, 10, 15, 0.7);
-  backdrop-filter: blur(12px);
-}
-
-.image-meta strong {
-  overflow: hidden;
-  color: var(--text);
-  font-size: 0.86rem;
-  font-weight: 800;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.image-meta span {
-  color: var(--accent);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  white-space: nowrap;
+.caption-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
-.delete-image {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  padding: 7px 10px;
-  border-radius: 999px;
-  background: rgba(255, 107, 107, 0.82);
-  color: var(--ink);
-  font-size: 0.76rem;
-  font-weight: 800;
-  opacity: 0;
-  transition: opacity var(--transition);
-}
-
-.image-card:hover .delete-image {
-  opacity: 1;
-}
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1500;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(12px);
-}
-
-.upload-modal,
-.delete-modal {
-  width: min(560px, 100%);
-  display: grid;
-  gap: 16px;
-  padding: 24px;
-}
-
-.delete-modal {
-  width: min(460px, 100%);
-}
-
-.upload-modal h2,
-.delete-modal h2 {
-  color: var(--text);
-  font-size: 1.5rem;
-}
-
-.upload-modal label,
-.delete-modal label {
-  display: grid;
-  gap: 8px;
-  color: var(--text-muted);
-  font-size: 0.86rem;
-  font-weight: 800;
-}
-
-.delete-modal p {
-  color: var(--text-muted);
-}
-
-.file-input {
+.sr-file {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -537,78 +368,45 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
-.file-picker {
-  min-height: 54px;
-  display: flex !important;
-  grid-template-columns: none !important;
+.file-drop {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  border: 1px dashed rgba(242, 160, 181, 0.45);
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
-  background: rgba(242, 160, 181, 0.08);
+  background-color: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 0.86rem;
   cursor: pointer;
 }
 
-.file-picker span {
+.file-drop span:first-child {
   overflow: hidden;
-  color: var(--text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.file-picker strong {
-  flex-shrink: 0;
-  padding: 8px 12px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--ink);
-  font-size: 0.78rem;
+.delete-dialog {
+  width: min(440px, 100%);
 }
 
-.danger-btn {
-  background: var(--accent-3);
+.delete-copy {
+  color: var(--ink-secondary);
+  font-size: 0.92rem;
 }
 
-@media (max-width: 1120px) {
-  .image-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 860px) {
-  .image-hero {
-    align-items: start;
-    flex-direction: column;
-  }
-
-  .image-grid {
+@media (max-width: 960px) {
+  .gallery-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 620px) {
-  .image-page {
-    padding-top: 96px;
-  }
-
-  .image-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .image-card,
-  .image-card.tall {
-    min-height: 210px;
-  }
-
-  .image-card.wide {
-    grid-column: span 2;
-  }
-
-  .image-card.tall {
-    grid-row: span 1;
+@media (max-width: 600px) {
+  .gallery-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

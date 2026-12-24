@@ -13,7 +13,9 @@ const turnstileToken = ref("");
 const form = ref<MessageInput>({ name: "", content: "" });
 
 const isFormValid = computed(() =>
-  form.value.name.trim().length > 0 && form.value.content.trim().length > 0 && turnstileToken.value.length > 0,
+  form.value.name.trim().length > 0 &&
+  form.value.content.trim().length > 0 &&
+  turnstileToken.value.length > 0,
 );
 
 const loadMessages = async () => {
@@ -23,15 +25,15 @@ const loadMessages = async () => {
     const result = await messageService.getAllMessages();
     if (result.success && result.data) {
       messages.value = (result.data.messages ?? []).sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
     } else {
       messages.value = [];
-      error.value = "留言暂时没有同步成功。";
+      error.value = "留言暂时未能同步，请稍后刷新重试。";
     }
   } catch {
     messages.value = [];
-    error.value = "留言暂时没有同步成功。";
+    error.value = "留言暂时未能同步，请稍后刷新重试。";
   } finally {
     loading.value = false;
   }
@@ -71,218 +73,195 @@ const submitMessage = async () => {
 const formatDate = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "未知时间";
-  return date.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
 };
 
 onMounted(loadMessages);
 </script>
 
 <template>
-  <div class="messages-view page-shell">
+  <div class="page-shell">
     <div class="container">
-      <header class="page-hero">
+      <header class="page-head">
         <div>
-          <span class="page-tag">Messages</span>
           <h1 class="page-title">留言墙</h1>
-          <p class="page-sub">把想说的话留在这里。每条留言都会成为这个站点的一部分。</p>
+          <p class="page-lead">把想说的话留在这里，每条字迹都会按时间归档。</p>
         </div>
-        <div class="panel count-card">
-          <strong>{{ messages.length }}</strong>
-          <span>条留言</span>
+        <div class="page-actions">
+          <span class="badge mono tabular">共 {{ messages.length }} 条</span>
+          <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="loadMessages">
+            {{ loading ? "刷新中…" : "刷新" }}
+          </button>
         </div>
       </header>
 
       <div class="message-layout">
-        <form class="message-form panel" @submit.prevent="submitMessage">
-          <span class="section-kicker">Write</span>
+        <form class="message-form surface" @submit.prevent="submitMessage">
           <h2>写下留言</h2>
-          <label>
-            姓名
+
+          <label class="field">
+            <span class="field-label">称呼</span>
             <input v-model="form.name" maxlength="20" placeholder="你的名字" required />
           </label>
-          <label>
-            内容
-            <textarea v-model="form.content" maxlength="500" rows="6" placeholder="写下想留下的话" required></textarea>
+
+          <label class="field">
+            <span class="field-label">
+              <span>内容</span>
+              <span class="field-hint mono tabular">{{ form.content.length }} / 500</span>
+            </span>
+            <textarea v-model="form.content" maxlength="500" rows="5" placeholder="写下想留下的话" required />
           </label>
+
           <TurnstileWidget
             ref="turnstileRef"
             @verified="turnstileToken = $event"
             @expired="turnstileToken = ''"
             @error="turnstileToken = ''"
           />
-          <div class="form-foot">
-            <span>{{ form.content.length }} / 500</span>
-            <button class="btn" type="submit" :disabled="!isFormValid || submitting">
-              {{ submitting ? "发送中" : "发送留言" }}
-            </button>
-          </div>
+
+          <button class="btn" type="submit" :disabled="!isFormValid || submitting">
+            {{ submitting ? "发送中…" : "发布留言" }}
+          </button>
         </form>
 
-        <section class="message-list">
-          <div class="list-head">
-            <span class="section-kicker">Wall</span>
-            <button class="btn btn-ghost" @click="loadMessages" :disabled="loading">
-              {{ loading ? "刷新中" : "刷新" }}
-            </button>
+        <section class="message-feed" aria-label="留言列表">
+          <div v-if="error" class="alert" role="alert">
+            <span>{{ error }}</span>
+            <button class="alert-dismiss" type="button" @click="error = null">关闭</button>
           </div>
 
-          <p v-if="error" class="soft-alert">{{ error }}</p>
-
-          <div v-if="loading" class="state-box panel">
-            <div class="spinner"></div>
-            <p>正在加载留言</p>
+          <div v-if="loading" class="state-box surface">
+            <div class="spinner" />
+            <p>正在加载留言…</p>
           </div>
 
-          <div v-else-if="messages.length" class="cards">
-            <article v-for="message in messages" :key="message.id" class="message-card panel">
-              <div class="avatar">{{ message.name.charAt(0).toUpperCase() }}</div>
-              <div>
-                <header>
+          <div v-else-if="messages.length" class="feed-list">
+            <article v-for="message in messages" :key="message.id" class="feed-row">
+              <div class="feed-avatar" aria-hidden="true">{{ message.name.charAt(0).toUpperCase() }}</div>
+              <div class="feed-body">
+                <div class="feed-meta">
                   <strong>{{ message.name }}</strong>
-                  <span>{{ formatDate(message.createdAt) }}</span>
-                </header>
+                  <time class="mono tabular" :datetime="message.createdAt">{{ formatDate(message.createdAt) }}</time>
+                </div>
                 <p>{{ message.content }}</p>
               </div>
             </article>
           </div>
 
-          <div v-else class="state-box panel">
+          <div v-else class="state-box surface">
             <p>还没有留言，第一条可以从这里开始。</p>
           </div>
         </section>
       </div>
     </div>
 
-    <div :class="['toast', { visible: toastVisible }]">留言已发送</div>
+    <div :class="['toast', { visible: toastVisible }]" role="status">留言已发布</div>
   </div>
 </template>
 
 <style scoped>
-.count-card {
-  min-height: 150px;
-  display: grid;
-  align-content: end;
-  padding: 22px;
-}
-
-.count-card strong {
-  color: var(--accent-2);
-  font-size: 3rem;
-  line-height: 1;
-  font-weight: 800;
-}
-
-.count-card span {
-  color: var(--text-muted);
-  font-weight: 800;
-}
-
 .message-layout {
   display: grid;
-  grid-template-columns: minmax(280px, 420px) 1fr;
-  gap: 18px;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+  gap: 32px;
   align-items: start;
 }
 
 .message-form {
   position: sticky;
-  top: 96px;
+  top: 84px;
   display: grid;
   gap: 16px;
-  padding: 22px;
+  padding: 24px;
 }
 
-h2 {
-  color: var(--text);
-  font-size: 1.6rem;
-  font-weight: 800;
+.message-form h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
 }
 
-label {
+.feed-list {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.feed-row {
   display: grid;
-  gap: 8px;
-  color: var(--text-muted);
-  font-size: 0.88rem;
-  font-weight: 800;
-}
-
-.form-foot,
-.list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.form-foot span,
-.soft-alert {
-  color: var(--text-soft);
-  font-size: 0.86rem;
-}
-
-.list-head {
-  margin-bottom: 14px;
-}
-
-.cards {
-  display: grid;
-  gap: 12px;
-}
-
-.message-card {
-  display: grid;
-  grid-template-columns: 46px 1fr;
+  grid-template-columns: 36px minmax(0, 1fr);
   gap: 14px;
-  padding: 18px;
+  padding: 20px 4px;
 }
 
-.avatar {
-  width: 46px;
-  height: 46px;
+.feed-row + .feed-row {
+  border-top: 1px solid var(--border);
+}
+
+.feed-avatar {
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-sm);
-  background: var(--accent);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background-color: var(--bg-subtle);
   color: var(--ink);
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
 }
 
-header {
+.feed-body {
+  min-width: 0;
+}
+
+.feed-meta {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-header strong {
-  color: var(--text);
-  font-weight: 800;
+.feed-meta strong {
+  color: var(--ink);
+  font-size: 0.94rem;
+  font-weight: 600;
 }
 
-header span {
-  color: var(--text-soft);
-  font-size: 0.8rem;
+.feed-meta time {
+  color: var(--ink-muted);
+  font-size: 0.76rem;
 }
 
-.message-card p {
+.feed-body p {
   margin-top: 8px;
-  color: var(--text-muted);
+  color: var(--ink-secondary);
+  white-space: pre-wrap;
   word-break: break-word;
 }
 
 .toast {
   position: fixed;
-  right: 22px;
-  bottom: 22px;
-  z-index: 1200;
-  padding: 12px 16px;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1500;
+  padding: 10px 16px;
   border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--ink);
-  font-weight: 800;
+  background-color: var(--ink);
+  color: var(--bg);
+  font-size: 0.86rem;
+  font-weight: 600;
   opacity: 0;
-  transform: translateY(12px);
-  transition: opacity var(--transition), transform var(--transition);
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity var(--t-base), transform var(--t-base);
 }
 
 .toast.visible {

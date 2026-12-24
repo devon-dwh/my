@@ -7,6 +7,7 @@ const password = ref("");
 const websites = ref<Website[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
+const notice = ref<string | null>(null);
 const showAddForm = ref(false);
 const editingWebsite = ref<Website | null>(null);
 
@@ -16,11 +17,13 @@ const formData = ref({
   url: "",
   icon: "LK",
   category: "",
-  color: "#f2a0b5",
+  color: "#d9381e",
 });
 
 const categories = ["开发工具", "系统工具", "效率工具", "设计工具", "学习资源", "娱乐", "其他"];
-const isFormValid = computed(() => formData.value.name.trim() && formData.value.url.trim() && formData.value.description.trim());
+const isFormValid = computed(() =>
+  Boolean(formData.value.name.trim() && formData.value.url.trim() && formData.value.description.trim()),
+);
 
 const authenticate = async () => {
   if (!password.value.trim()) {
@@ -32,7 +35,7 @@ const authenticate = async () => {
   try {
     const ok = await bookmarkService.verifyAdminPassword(password.value);
     if (ok) {
-      bookmarkService.setAdminToken(password.value);
+      bookmarkService.setAdminToken(password.value.trim());
       isAuthenticated.value = true;
       await loadWebsites();
     } else {
@@ -50,7 +53,7 @@ const loadWebsites = async () => {
   try {
     const result = await bookmarkService.getAllBookmarks();
     websites.value = result.success && result.data ? result.data : [];
-    if (!result.success) error.value = "收藏列表加载失败。";
+    if (!result.success) error.value = result.error || "收藏列表加载失败。";
   } catch {
     error.value = "收藏列表加载失败。";
   } finally {
@@ -59,7 +62,7 @@ const loadWebsites = async () => {
 };
 
 const resetForm = () => {
-  formData.value = { name: "", description: "", url: "", icon: "LK", category: "", color: "#f2a0b5" };
+  formData.value = { name: "", description: "", url: "", icon: "LK", category: "", color: "#d9381e" };
   editingWebsite.value = null;
   showAddForm.value = false;
 };
@@ -76,7 +79,7 @@ const showEdit = (website: Website) => {
     url: website.url,
     icon: website.icon,
     category: website.category,
-    color: website.color,
+    color: website.color || "#d9381e",
   };
   editingWebsite.value = website;
   showAddForm.value = true;
@@ -97,10 +100,11 @@ const submitForm = async () => {
       ? await bookmarkService.updateBookmark(editingWebsite.value.id, formData.value)
       : await bookmarkService.addBookmark(formData.value);
     if (result.success) {
+      notice.value = editingWebsite.value ? "收藏已更新" : "收藏已添加";
       await loadWebsites();
       resetForm();
     } else {
-      error.value = "收藏保存失败。";
+      error.value = result.error || "收藏保存失败。";
     }
   } catch {
     error.value = "收藏保存失败。";
@@ -114,8 +118,12 @@ const deleteWebsite = async (website: Website) => {
   loading.value = true;
   try {
     const result = await bookmarkService.deleteBookmark(website.id);
-    if (result.success) await loadWebsites();
-    else error.value = "收藏删除失败。";
+    if (result.success) {
+      notice.value = "收藏已删除";
+      await loadWebsites();
+    } else {
+      error.value = result.error || "收藏删除失败。";
+    }
   } catch {
     error.value = "收藏删除失败。";
   } finally {
@@ -142,225 +150,241 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="admin-view page-shell">
+  <div class="page-shell">
     <div class="container">
-      <section v-if="!isAuthenticated" class="login-layout">
+      <section v-if="!isAuthenticated" class="auth-gate">
         <div>
-          <span class="page-tag">Admin</span>
-          <h1 class="page-title">收藏管理</h1>
-          <p class="page-sub">维护常用站点入口，让首页和收藏页保持干净有序。</p>
+          <h1 class="page-title">收藏后台</h1>
+          <p class="page-lead">维护网站收藏目录，新增、修改或清理站点入口。</p>
         </div>
-        <form class="login-panel panel" @submit.prevent="authenticate">
+        <form class="auth-card surface" @submit.prevent="authenticate">
           <h2>管理员登录</h2>
-          <input v-model="password" type="password" placeholder="管理员密码" :disabled="loading" />
+          <label class="field">
+            <span class="field-label">管理员密码</span>
+            <input v-model="password" type="password" autocomplete="current-password" placeholder="输入密码" :disabled="loading" />
+          </label>
+          <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
           <button class="btn" type="submit" :disabled="loading || !password.trim()">
-            {{ loading ? "验证中" : "登录" }}
+            {{ loading ? "验证中…" : "登录" }}
           </button>
-          <p v-if="error">{{ error }}</p>
         </form>
       </section>
 
       <template v-else>
-        <header class="page-hero">
+        <header class="page-head">
           <div>
-            <span class="page-tag">Admin</span>
             <h1 class="page-title">收藏后台</h1>
-            <p class="page-sub">新增、编辑和删除收藏入口。</p>
+            <p class="page-lead">共维护 {{ websites.length }} 条收藏记录。</p>
           </div>
-          <div class="head-actions">
-            <button class="btn" @click="showAdd">添加</button>
-            <button class="btn btn-ghost" @click="logout">退出</button>
+          <div class="page-actions">
+            <button class="btn" type="button" @click="showAdd">添加收藏</button>
+            <button class="btn btn-secondary" type="button" @click="logout">退出</button>
           </div>
         </header>
 
-        <p v-if="error" class="soft-alert">{{ error }} <button @click="error = null">关闭</button></p>
-
-        <div v-if="loading && !showAddForm" class="state-box panel">
-          <div class="spinner"></div>
+        <div v-if="notice" class="alert alert-success" role="status">
+          <span>{{ notice }}</span>
+          <button class="alert-dismiss" type="button" @click="notice = null">关闭</button>
         </div>
 
-        <section v-else class="admin-list">
-          <article v-for="website in websites" :key="website.id" class="admin-row panel">
-            <div class="site-info">
-              <span class="site-icon" :style="{ borderColor: website.color || 'var(--line)' }">
-                {{ (website.icon || website.name.slice(0, 2)).slice(0, 2) }}
-              </span>
-              <div>
-                <h2>{{ website.name }}</h2>
+        <div v-if="error" class="alert" role="alert">
+          <span>{{ error }}</span>
+          <button class="alert-dismiss" type="button" @click="error = null">关闭</button>
+        </div>
+
+        <div v-if="loading && !showAddForm" class="state-box surface">
+          <div class="spinner" />
+          <p>正在加载收藏…</p>
+        </div>
+
+        <section v-else-if="websites.length" class="admin-list">
+          <article v-for="website in websites" :key="website.id" class="admin-row">
+            <div class="row-main">
+              <span class="site-mark mono">{{ (website.icon || website.name.slice(0, 2)).slice(0, 2).toUpperCase() }}</span>
+              <div class="row-copy">
+                <div class="row-title">
+                  <h2>{{ website.name }}</h2>
+                  <span class="badge">{{ website.category || "其他" }}</span>
+                </div>
                 <p>{{ website.description }}</p>
-                <small>{{ website.category }} · {{ website.url }}</small>
+                <a class="row-url mono" :href="website.url" target="_blank" rel="noopener noreferrer">{{ website.url }}</a>
               </div>
             </div>
+
             <div class="row-actions">
-              <button class="btn btn-ghost" @click="showEdit(website)">编辑</button>
-              <button class="btn btn-ghost" @click="deleteWebsite(website)">删除</button>
+              <button class="btn btn-secondary btn-sm" type="button" @click="showEdit(website)">编辑</button>
+              <button class="btn btn-danger btn-sm" type="button" @click="deleteWebsite(website)">删除</button>
             </div>
           </article>
-
-          <div v-if="websites.length === 0" class="state-box panel">
-            <p>暂无收藏记录。</p>
-          </div>
         </section>
+
+        <div v-else class="state-box surface">
+          <p>暂无收藏记录，点击右上角添加第一条。</p>
+        </div>
       </template>
     </div>
 
-    <div v-if="showAddForm" class="modal-overlay" @click="resetForm">
-      <form class="modal panel" @click.stop @submit.prevent="submitForm">
-        <header>
-          <h2>{{ editingWebsite ? "编辑收藏" : "添加收藏" }}</h2>
-          <button type="button" @click="resetForm">关闭</button>
-        </header>
-        <div class="form-row">
-          <label>名称<input v-model="formData.name" required placeholder="GitHub" /></label>
-          <label>图标<input v-model="formData.icon" maxlength="2" placeholder="GH" /></label>
-        </div>
-        <label>描述<textarea v-model="formData.description" required rows="4" placeholder="简短描述"></textarea></label>
-        <label>网址<input v-model="formData.url" type="url" required placeholder="https://" /></label>
-        <div class="form-row">
-          <label>分类
-            <select v-model="formData.category">
-              <option value="">选择分类</option>
-              <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
-            </select>
-          </label>
-          <label>颜色<input v-model="formData.color" type="color" /></label>
-        </div>
-        <footer>
-          <button type="button" class="btn btn-ghost" @click="resetForm">取消</button>
-          <button class="btn" type="submit" :disabled="loading || !isFormValid">{{ loading ? "保存中" : "保存" }}</button>
-        </footer>
-      </form>
-    </div>
+    <Teleport to="body">
+      <div v-if="showAddForm" class="modal-backdrop" @click="resetForm">
+        <form class="modal-card" role="dialog" aria-modal="true" @click.stop @submit.prevent="submitForm">
+          <div class="modal-head">
+            <h2>{{ editingWebsite ? "编辑收藏" : "添加收藏" }}</h2>
+            <button class="btn btn-ghost btn-sm" type="button" @click="resetForm">关闭</button>
+          </div>
+
+          <div class="modal-body">
+            <div class="form-split">
+              <label class="field">
+                <span class="field-label">名称</span>
+                <input v-model="formData.name" required placeholder="GitHub" />
+              </label>
+              <label class="field">
+                <span class="field-label">缩写图标</span>
+                <input v-model="formData.icon" maxlength="2" placeholder="GH" />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">描述</span>
+              <textarea v-model="formData.description" required rows="3" placeholder="简短描述站点用途" />
+            </label>
+
+            <label class="field">
+              <span class="field-label">网址</span>
+              <input v-model="formData.url" type="url" required placeholder="https://example.com" />
+            </label>
+
+            <div class="form-split">
+              <label class="field">
+                <span class="field-label">分类</span>
+                <select v-model="formData.category">
+                  <option value="">选择分类</option>
+                  <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">标识色</span>
+                <input v-model="formData.color" class="color-input" type="color" />
+              </label>
+            </div>
+          </div>
+
+          <div class="modal-foot">
+            <button class="btn btn-secondary" type="button" @click="resetForm">取消</button>
+            <button class="btn" type="submit" :disabled="loading || !isFormValid">
+              {{ loading ? "保存中…" : "保存" }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
-.login-layout {
-  min-height: calc(100vh - 180px);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
-  gap: 28px;
-  align-items: center;
-}
-
-.login-panel,
-.modal {
-  display: grid;
-  gap: 16px;
-  padding: 24px;
-}
-
-.login-panel h2,
-.modal h2 {
-  color: var(--text);
-  font-size: 1.5rem;
-  font-weight: 800;
-}
-
-.login-panel p,
-.soft-alert {
-  color: var(--text-soft);
-}
-
-.head-actions,
-.row-actions,
-.modal header,
-.modal footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
 .admin-list {
-  display: grid;
-  gap: 12px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 
 .admin-row {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
   align-items: center;
-  padding: 18px;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 8px;
 }
 
-.site-info {
-  min-width: 0;
+.admin-row + .admin-row {
+  border-top: 1px solid var(--border);
+}
+
+.row-main {
   display: flex;
-  gap: 14px;
   align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
 }
 
-.site-icon {
-  width: 46px;
-  height: 46px;
+.site-mark {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
   display: grid;
   place-items: center;
-  flex: 0 0 auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  color: var(--text);
-  font-weight: 800;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-subtle);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
-.admin-row h2 {
-  color: var(--text);
-  font-size: 1.1rem;
-  font-weight: 800;
+.row-copy {
+  min-width: 0;
 }
 
-.admin-row p {
-  color: var(--text-muted);
-}
-
-.admin-row small {
-  color: var(--text-soft);
-}
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1500;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(12px);
-}
-
-.modal {
-  width: min(560px, 100%);
-}
-
-.modal label {
-  display: grid;
+.row-title {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  color: var(--text-muted);
-  font-size: 0.86rem;
-  font-weight: 800;
+  flex-wrap: wrap;
 }
 
-.form-row {
+.row-title h2 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.row-copy p {
+  margin-top: 4px;
+  color: var(--ink-secondary);
+  font-size: 0.88rem;
+}
+
+.row-url {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+  word-break: break-all;
+}
+
+.row-url:hover {
+  color: var(--accent);
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.form-split {
   display: grid;
   grid-template-columns: 1fr 120px;
   gap: 12px;
 }
 
-input[type="color"] {
-  min-height: 48px;
-  padding: 6px;
+.color-input {
+  width: 100%;
+  height: 40px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-elevated);
+  cursor: pointer;
 }
 
-@media (max-width: 760px) {
-  .login-layout,
-  .form-row {
-    grid-template-columns: 1fr;
+@media (max-width: 720px) {
+  .admin-row {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
-  .admin-row {
-    align-items: flex-start;
-    flex-direction: column;
+  .form-split {
+    grid-template-columns: 1fr;
   }
 }
 </style>

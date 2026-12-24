@@ -68,7 +68,6 @@ export default defineConfig(() => {
           assetFileNames: 'assets/[name]-[hash][extname]',
           manualChunks: {
             vue: ['vue', 'vue-router'],
-            gsap: ['gsap', 'gsap/ScrollTrigger', 'gsap/ScrollToPlugin'],
           },
         }
       }

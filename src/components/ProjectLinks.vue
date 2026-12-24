@@ -1,196 +1,169 @@
 <script setup lang="ts">
 const projects = [
   {
-    id: "video-player",
+    id: "qq-parser",
     title: "QQ群解析",
-    desc: "把群号贴进来，剩下的解析和跳转都交给它。",
+    desc: "输入群号即可完成解析与快速跳转，轻量直接。",
     url: "https://qq.jisoolove.top",
-    no: "TICKET 01",
-    seat: "qq.jisoolove.top",
-    action: "入场",
+    domain: "qq.jisoolove.top",
+    tag: "Web Tool",
   },
   {
-    id: "subscription-manager",
+    id: "remind-center",
     title: "提醒中心",
-    desc: "订阅、提醒和重要的日子，排进一条可以追踪的时间线。",
+    desc: "将周期订阅、日程提醒与重要节点收纳进统一的时间线。",
     url: "https://remind.jisoolove.top",
-    no: "TICKET 02",
-    seat: "remind.jisoolove.top",
-    action: "入场",
+    domain: "remind.jisoolove.top",
+    tag: "Tracker",
   },
 ];
-
-const openProject = (url: string) => {
-  window.open(url, "_blank", "noopener,noreferrer");
-};
 </script>
 
 <template>
-  <section class="projects-section section" id="projects">
+  <section id="projects" class="projects-section">
     <div class="container">
-      <div class="section-head">
-        <span class="section-kicker">作品</span>
-        <h2 class="section-title">口袋里的两张票根。</h2>
-        <p class="section-copy">
-          正在维护的两个小空间，各自独立。撕下票根就能进去。
-        </p>
+      <div class="projects-head">
+        <h2 class="section-heading">独立项目</h2>
+        <p class="projects-sub">正在持续维护的两个线上小工具，各自独立部署。</p>
       </div>
 
-      <div class="ticket-grid">
-        <article
+      <div class="project-list">
+        <a
           v-for="project in projects"
           :key="project.id"
-          class="ticket"
-          role="link"
-          tabindex="0"
-          @click="openProject(project.url)"
-          @keydown.enter="openProject(project.url)"
-          @keydown.space.prevent="openProject(project.url)"
+          class="project-row"
+          :href="project.url"
+          target="_blank"
+          rel="noopener noreferrer"
         >
-          <div class="ticket-stub" aria-hidden="true">
-            <span>{{ project.no }}</span>
-          </div>
-          <div class="ticket-body">
-            <div class="ticket-top">
-              <span class="ticket-seat">{{ project.seat }}</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7 17 17 7M17 7H8M17 7v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+          <div class="project-main">
+            <div class="project-title-line">
+              <h3>{{ project.title }}</h3>
+              <span class="badge mono">{{ project.tag }}</span>
             </div>
-            <h3>{{ project.title }}</h3>
             <p>{{ project.desc }}</p>
-            <small>{{ project.action }} →</small>
           </div>
-        </article>
+
+          <div class="project-side">
+            <span class="project-domain mono">{{ project.domain }}</span>
+            <span class="project-arrow" aria-hidden="true">
+              <svg viewBox="0 0 16 16">
+                <path d="M5 11L11 5M11 5H6M11 5v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </div>
+        </a>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.section-head {
-  max-width: 640px;
-  margin-bottom: 28px;
+.projects-section {
+  padding: 64px 0;
+  border-bottom: 1px solid var(--border);
 }
 
-.ticket-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+.projects-head {
+  margin-bottom: 24px;
 }
 
-.ticket {
-  display: grid;
-  grid-template-columns: 58px minmax(0, 1fr);
-  min-height: 240px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: linear-gradient(150deg, var(--panel), var(--panel-muted));
-  box-shadow: var(--shadow-soft);
-  overflow: hidden;
-  cursor: pointer;
-  transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+.projects-sub {
+  margin-top: 8px;
+  color: var(--ink-secondary);
+  font-size: 0.92rem;
 }
 
-.ticket:hover,
-.ticket:focus-visible {
-  transform: translateY(-4px) rotate(-0.4deg);
-  border-color: rgba(242, 160, 181, 0.5);
-  box-shadow: 0 18px 44px rgba(242, 160, 181, 0.12);
-  outline: none;
+.project-list {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 
-.ticket-stub {
-  position: relative;
-  display: grid;
-  place-items: center;
-  border-right: 2px dashed var(--line-strong);
-  background: rgba(242, 160, 181, 0.08);
-}
-
-/* 票根撕口的两个半圆缺口 */
-.ticket-stub::before,
-.ticket-stub::after {
-  content: "";
-  position: absolute;
-  right: -8px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--bg);
-}
-
-.ticket-stub::before {
-  top: -7px;
-}
-
-.ticket-stub::after {
-  bottom: -7px;
-}
-
-.ticket-stub span {
-  writing-mode: vertical-rl;
-  color: var(--accent);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.3em;
-}
-
-.ticket-body {
-  display: flex;
-  flex-direction: column;
-  padding: 22px;
-}
-
-.ticket-top {
+.project-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 24px;
+  padding: 24px 16px;
+  transition: background-color var(--t-fast);
+}
+
+.project-row + .project-row {
+  border-top: 1px solid var(--border);
+}
+
+.project-row:hover {
+  background-color: var(--bg-subtle);
+}
+
+.project-main {
+  min-width: 0;
+}
+
+.project-title-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.project-row h3 {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.project-row p {
+  margin-top: 6px;
+  color: var(--ink-secondary);
+  font-size: 0.92rem;
+}
+
+.project-side {
+  display: inline-flex;
+  align-items: center;
   gap: 12px;
-  color: var(--text-soft);
+  flex-shrink: 0;
 }
 
-.ticket-seat {
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
+.project-domain {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
 }
 
-.ticket-top svg {
-  width: 20px;
-  height: 20px;
-  color: var(--accent-2);
-  transition: transform var(--transition);
+.project-arrow {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--ink-secondary);
+  background-color: var(--bg-elevated);
+  transition: border-color var(--t-fast), color var(--t-fast), transform var(--t-fast);
 }
 
-.ticket:hover .ticket-top svg {
+.project-arrow svg {
+  width: 15px;
+  height: 15px;
+}
+
+.project-row:hover .project-arrow {
+  border-color: var(--accent);
+  color: var(--accent);
   transform: translate(2px, -2px);
 }
 
-.ticket-body h3 {
-  margin-top: auto;
-  padding-top: 32px;
-  color: var(--text);
-  font-size: 1.5rem;
-  font-weight: 900;
-}
+@media (max-width: 720px) {
+  .projects-section {
+    padding: 48px 0;
+  }
 
-.ticket-body p {
-  margin-top: 10px;
-  color: var(--text-muted);
-  font-size: 0.96rem;
-}
-
-.ticket-body small {
-  margin-top: 16px;
-  color: var(--accent);
-  font-size: 0.86rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-@media (max-width: 820px) {
-  .ticket-grid {
-    grid-template-columns: 1fr;
+  .project-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 20px 8px;
   }
 }
 </style>

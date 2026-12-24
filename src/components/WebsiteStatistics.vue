@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
-import gsap from "gsap";
+import { computed, onMounted, ref } from "vue";
 import { statisticsService, type Statistics } from "../services/statisticsService";
 
-const panelRef = ref<HTMLElement | null>(null);
 const statistics = ref<Statistics | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
-let gsapContext: gsap.Context | null = null;
+const updatedTime = ref("");
 
 const fallback: Statistics = {
   totalVisitors: 12880,
@@ -20,22 +18,6 @@ const fallback: Statistics = {
     formatted: "128 days",
   },
   lastUpdated: new Date().toISOString(),
-};
-
-const animatePanel = async () => {
-  await nextTick();
-  if (!panelRef.value) return;
-
-  gsapContext?.revert();
-  gsapContext = gsap.context(() => {
-    gsap.from(".note-row, .note-foot", {
-      opacity: 0,
-      y: 14,
-      duration: 0.5,
-      ease: "power2.out",
-      stagger: 0.08,
-    });
-  }, panelRef.value);
 };
 
 const fetchStatistics = async () => {
@@ -52,14 +34,14 @@ const fetchStatistics = async () => {
       statistics.value = result.data;
     } else {
       statistics.value = fallback;
-      error.value = "数字暂时没同步上，先记个大概。";
+      error.value = "实时统计暂时不可用，当前显示缓存基线。";
     }
   } catch {
     statistics.value = fallback;
-    error.value = "数字暂时没同步上，先记个大概。";
+    error.value = "实时统计暂时不可用，当前显示缓存基线。";
   } finally {
+    updatedTime.value = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
     loading.value = false;
-    await animatePanel();
   }
 };
 
@@ -71,122 +53,77 @@ const formatNumber = (value: number) =>
 const rows = computed(() => {
   if (!statistics.value) return [];
   return [
-    { label: "累计到访", value: `${formatNumber(statistics.value.totalVisitors)} 次` },
-    { label: "今日到访", value: `${formatNumber(statistics.value.todayVisitors)} 次` },
-    { label: "应答用时", value: `${statistics.value.responseTime} ms` },
-    { label: "亮灯天数", value: `${statistics.value.uptime.days} 天` },
+    { label: "累计访问", value: formatNumber(statistics.value.totalVisitors), unit: "次" },
+    { label: "今日访问", value: formatNumber(statistics.value.todayVisitors), unit: "次" },
+    { label: "响应耗时", value: String(statistics.value.responseTime), unit: "ms" },
+    { label: "持续运行", value: String(statistics.value.uptime.days), unit: "天" },
   ];
 });
 
 onMounted(fetchStatistics);
-
-onUnmounted(() => {
-  gsapContext?.revert();
-});
 </script>
 
 <template>
-  <div ref="panelRef" class="stats-note panel">
-    <div class="note-head">
-      <h3>随手记</h3>
-      <button class="btn btn-ghost" @click="fetchStatistics" :disabled="loading">
-        {{ loading ? "翻页中" : "再记一笔" }}
-      </button>
+  <div class="stats-block">
+    <div v-if="loading" class="state-box surface">
+      <div class="spinner" />
+      <p>正在同步运行指标…</p>
     </div>
 
-    <div v-if="loading" class="state-box">
-      <div class="spinner"></div>
-      <p>正在翻开这一页</p>
-    </div>
+    <template v-else>
+      <dl class="metric-strip">
+        <div v-for="row in rows" :key="row.label" class="metric-cell">
+          <dt class="metric-label">{{ row.label }}</dt>
+          <dd class="metric-value">
+            {{ row.value }}<span class="metric-unit">{{ row.unit }}</span>
+          </dd>
+        </div>
+      </dl>
 
-    <dl v-else class="note-list">
-      <div v-for="row in rows" :key="row.label" class="note-row">
-        <dt>{{ row.label }}</dt>
-        <dd>{{ row.value }}</dd>
+      <div class="stats-foot">
+        <p v-if="error" class="stats-warning">{{ error }}</p>
+        <p v-else class="stats-stamp mono">同步时间 {{ updatedTime }}</p>
+        <button class="btn btn-ghost btn-sm" type="button" :disabled="loading" @click="fetchStatistics">
+          刷新指标
+        </button>
       </div>
-    </dl>
-
-    <p v-if="error" class="note-foot warning">{{ error }}</p>
-    <p v-else class="note-foot">—— 记于 {{ new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) }}</p>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.stats-note {
-  max-width: 640px;
-  padding: 28px 30px;
+.stats-block {
+  display: grid;
+  gap: 12px;
 }
 
-.note-head {
+.stats-block .metric-strip {
+  margin-bottom: 0;
+}
+
+.metric-unit {
+  margin-left: 4px;
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.stats-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-.note-head h3 {
-  color: var(--text);
-  font-size: 1.3rem;
-  font-weight: 900;
+.stats-stamp {
+  color: var(--ink-muted);
+  font-size: 0.78rem;
 }
 
-.note-head .btn {
-  min-height: 36px;
-  padding-inline: 14px;
-  font-size: 0.86rem;
-}
-
-.note-list {
-  display: grid;
-}
-
-.note-row {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 13px 0;
-}
-
-.note-row + .note-row {
-  border-top: 1px dashed var(--line);
-}
-
-.note-row dt {
-  flex: none;
-  color: var(--text-muted);
-  font-size: 0.95rem;
-}
-
-/* 手帐引导点线 */
-.note-row::before {
-  content: "";
-  order: 2;
-  flex: 1;
-  border-bottom: 2px dotted rgba(242, 236, 223, 0.22);
-  transform: translateY(-4px);
-}
-
-.note-row dt {
-  order: 1;
-}
-
-.note-row dd {
-  order: 3;
-  color: var(--text);
-  font-size: clamp(1.2rem, 2.4vw, 1.6rem);
-  font-weight: 900;
-}
-
-.note-foot {
-  margin-top: 16px;
-  color: var(--text-soft);
+.stats-warning {
+  color: var(--warning);
   font-size: 0.84rem;
-  text-align: right;
-}
-
-.note-foot.warning {
-  color: var(--accent);
-  text-align: left;
 }
 </style>

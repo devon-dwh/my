@@ -19,6 +19,9 @@ const recentLogs = computed(() => analytics.value?.recent ?? []);
 const topPaths = computed(() => analytics.value?.topPaths ?? []);
 const hourly = computed(() => analytics.value?.hourly ?? []);
 const today = computed(() => new Date().toISOString().split("T")[0]);
+const maxCountry = computed(() => Math.max(1, ...topCountries.value.map((item) => item.value)));
+const maxHourly = computed(() => Math.max(1, ...hourly.value.map((item) => item.value)));
+
 const mapPoints = computed(() => {
   const points = analytics.value?.chinaCities ?? [];
   const maxValue = Math.max(1, ...points.map((item) => item.value[2]));
@@ -30,26 +33,31 @@ const mapPoints = computed(() => {
     return {
       name: item.name,
       value,
-      x: Math.min(96, Math.max(4, x)),
-      y: Math.min(92, Math.max(8, y)),
+      x: Math.min(95, Math.max(5, x)),
+      y: Math.min(90, Math.max(10, y)),
       size: mapMode.value === "heatmap"
-        ? Math.max(28, Math.min(96, 24 + value / maxValue * 72))
-        : Math.max(10, Math.min(30, 8 + value / maxValue * 22)),
+        ? Math.max(24, Math.min(80, 20 + (value / maxValue) * 60))
+        : Math.max(8, Math.min(22, 6 + (value / maxValue) * 16)),
       opacity: mapMode.value === "heatmap"
-        ? Math.max(0.26, Math.min(0.72, value / maxValue))
+        ? Math.max(0.24, Math.min(0.65, value / maxValue))
         : 0.9,
     };
   });
 });
 
-const formatTime = (value: string) => new Date(value).toLocaleString();
+const formatTime = (value: string) =>
+  new Date(value).toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+
 const formatLocation = (log: { country?: string; region?: string; city?: string }) =>
   [log.country, log.region, log.city].filter(Boolean).join(" / ") || "-";
-const maxHourly = computed(() => Math.max(1, ...hourly.value.map((item) => item.value)));
-
-const switchMapMode = (mode: "scatter" | "heatmap") => {
-  mapMode.value = mode;
-};
 
 const loadAnalytics = async () => {
   loading.value = true;
@@ -73,7 +81,7 @@ const authenticateReports = async () => {
     reportSummaries.value = result.data.reports;
     await loadReport(reportSummaries.value[0]?.date || today.value);
   } else {
-    reportError.value = result.error || "日报密码验证失败";
+    reportError.value = result.error || "密码验证失败";
   }
   reportLoading.value = false;
 };
@@ -119,170 +127,195 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-shell visits-view">
-    <section class="container page-hero">
-      <div>
-        <span class="page-tag">Visit Analytics</span>
-        <h1 class="page-title">访问记录</h1>
-        <p class="page-sub">查看最近访问 IP、国家分布和中国城市访问点位。</p>
-      </div>
-      <button class="btn btn-ghost" :disabled="loading" @click="loadAnalytics">
-        {{ loading ? "刷新中" : "刷新数据" }}
-      </button>
-    </section>
+  <div class="page-shell">
+    <div class="container">
+      <header class="page-head">
+        <div>
+          <h1 class="page-title">访问分析</h1>
+          <p class="page-lead">实时追踪站点访问记录、国家与城市分布、24 小时流量走势与每日归档报表。</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn-secondary" type="button" :disabled="loading" @click="loadAnalytics">
+            {{ loading ? "刷新中…" : "刷新数据" }}
+          </button>
+        </div>
+      </header>
 
-    <section class="container analytics-stack">
-      <div v-if="loading" class="state-box panel">
-        <div class="spinner"></div>
-        <p>正在读取访问日志</p>
-      </div>
-
-      <div v-else-if="error" class="state-box panel">
-        <p>{{ error }}</p>
+      <div v-if="loading" class="state-box surface">
+        <div class="spinner" />
+        <p>正在读取访问日志…</p>
       </div>
 
-      <template v-else-if="analytics">
-        <div class="metric-grid">
-          <article class="metric-card panel">
-            <span>总记录</span>
-            <strong>{{ analytics.total }}</strong>
-          </article>
-          <article class="metric-card panel">
-            <span>国家数量</span>
-            <strong>{{ analytics.countries.length }}</strong>
-          </article>
-          <article class="metric-card panel">
-            <span>中国城市</span>
-            <strong>{{ analytics.chinaCities.length }}</strong>
-          </article>
-          <article class="metric-card panel">
-            <span>热门路径</span>
-            <strong>{{ topPaths.length }}</strong>
-          </article>
+      <div v-else-if="error" class="alert" role="alert">
+        <span>{{ error }}</span>
+      </div>
+
+      <div v-else-if="analytics" class="analytics-stack">
+        <dl class="metric-strip">
+          <div class="metric-cell">
+            <dt class="metric-label">最近样本</dt>
+            <dd class="metric-value">{{ analytics.total }}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-label">国家 / 地区</dt>
+            <dd class="metric-value">{{ analytics.countries.length }}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-label">中国城市点位</dt>
+            <dd class="metric-value">{{ analytics.chinaCities.length }}</dd>
+          </div>
+          <div class="metric-cell">
+            <dt class="metric-label">活跃路径</dt>
+            <dd class="metric-value">{{ topPaths.length }}</dd>
+          </div>
+        </dl>
+
+        <div class="two-col">
+          <section class="panel-box surface">
+            <div class="panel-head">
+              <h2>国家与地区分布</h2>
+            </div>
+            <ul v-if="topCountries.length" class="bar-list">
+              <li v-for="item in topCountries" :key="item.name">
+                <div class="bar-label">
+                  <span class="mono">{{ item.name }}</span>
+                  <strong class="mono tabular">{{ item.value }}</strong>
+                </div>
+                <div class="bar-track">
+                  <span class="bar-value" :style="{ width: `${(item.value / maxCountry) * 100}%` }" />
+                </div>
+              </li>
+            </ul>
+            <p v-else class="empty-note">暂无国家分布数据</p>
+          </section>
+
+          <section class="panel-box surface">
+            <div class="panel-head">
+              <h2>24 小时访问分布</h2>
+            </div>
+            <div class="hour-chart" aria-label="24小时柱状图">
+              <div
+                v-for="item in hourly"
+                :key="item.hour"
+                class="hour-col"
+                :title="`${item.hour}:00 · ${item.value} 次`"
+              >
+                <span class="hour-bar" :style="{ height: `${Math.max(4, (item.value / maxHourly) * 100)}%` }" />
+                <span v-if="Number(item.hour) % 6 === 0" class="hour-tick mono">{{ item.hour }}</span>
+              </div>
+            </div>
+          </section>
         </div>
 
-        <section class="panel analytics-panel">
-          <div class="panel-head">
-            <div>
-              <span class="section-kicker">Country</span>
-              <h2>国家分布</h2>
-            </div>
-          </div>
-          <div class="country-list">
-            <span v-for="item in topCountries" :key="item.name" class="chip">
-              {{ item.name }} · {{ item.value }}
-            </span>
-            <span v-if="!topCountries.length" class="chip">暂无数据</span>
-          </div>
-        </section>
-
-        <section class="panel analytics-panel">
-          <div class="panel-head">
-            <div>
-              <span class="section-kicker">China Map</span>
-              <h2>中国城市访问地图</h2>
-            </div>
-            <div class="segmented">
-              <button :class="{ active: mapMode === 'scatter' }" @click="switchMapMode('scatter')">散点</button>
-              <button :class="{ active: mapMode === 'heatmap' }" @click="switchMapMode('heatmap')">热力</button>
-            </div>
-          </div>
-          <div class="map-box" :class="mapMode">
-            <div class="map-frame" aria-hidden="true">
-              <span class="grid-line horizontal top"></span>
-              <span class="grid-line horizontal mid"></span>
-              <span class="grid-line horizontal bottom"></span>
-              <span class="grid-line vertical left"></span>
-              <span class="grid-line vertical mid"></span>
-              <span class="grid-line vertical right"></span>
-              <span
-                v-for="point in mapPoints"
-                :key="`${point.name}-${point.x}-${point.y}`"
-                class="map-point"
-                :style="{
-                  left: `${point.x}%`,
-                  top: `${point.y}%`,
-                  width: `${point.size}px`,
-                  height: `${point.size}px`,
-                  opacity: point.opacity,
-                }"
-                :title="`${point.name} · ${point.value}`"
-              ></span>
-            </div>
-            <div v-if="mapPoints.length" class="map-labels">
-              <span v-for="point in mapPoints.slice(0, 8)" :key="point.name">{{ point.name }} · {{ point.value }}</span>
-            </div>
-            <span v-else>暂无中国城市访问点</span>
-          </div>
-        </section>
-
-        <section class="insight-grid">
-          <div class="panel analytics-panel mini-panel">
-            <div class="panel-head compact">
-              <div>
-                <span class="section-kicker">Paths</span>
-                <h2>热门路径</h2>
+        <div class="two-col">
+          <section class="panel-box surface">
+            <div class="panel-head">
+              <h2>中国城市坐标图</h2>
+              <div class="segmented">
+                <button type="button" :class="{ active: mapMode === 'scatter' }" @click="mapMode = 'scatter'">散点</button>
+                <button type="button" :class="{ active: mapMode === 'heatmap' }" @click="mapMode = 'heatmap'">热力</button>
               </div>
             </div>
-            <div class="rank-list">
-              <p v-for="item in topPaths" :key="item.name"><span>{{ item.name }}</span><strong>{{ item.value }}</strong></p>
-              <p v-if="!topPaths.length"><span>暂无数据</span><strong>0</strong></p>
-            </div>
-          </div>
-
-          <div class="panel analytics-panel mini-panel">
-            <div class="panel-head compact">
-              <div>
-                <span class="section-kicker">Hourly</span>
-                <h2>24 小时分布</h2>
+            <div class="geo-plot" :class="mapMode">
+              <div class="geo-grid" aria-hidden="true">
+                <span class="g-h" style="top: 25%" />
+                <span class="g-h" style="top: 50%" />
+                <span class="g-h" style="top: 75%" />
+                <span class="g-v" style="left: 25%" />
+                <span class="g-v" style="left: 50%" />
+                <span class="g-v" style="left: 75%" />
+                <span
+                  v-for="point in mapPoints"
+                  :key="`${point.name}-${point.x}-${point.y}`"
+                  class="geo-dot"
+                  :style="{
+                    left: `${point.x}%`,
+                    top: `${point.y}%`,
+                    width: `${point.size}px`,
+                    height: `${point.size}px`,
+                    opacity: point.opacity,
+                  }"
+                  :title="`${point.name} · ${point.value}`"
+                />
               </div>
+              <p v-if="!mapPoints.length" class="geo-empty">暂无中国城市访问点位</p>
             </div>
-            <div class="hour-bars">
-              <span v-for="item in hourly" :key="item.hour" :style="{ height: `${Math.max(8, item.value / maxHourly * 100)}%` }" :title="`${item.hour}:00 · ${item.value}`"></span>
+            <div v-if="mapPoints.length" class="geo-tags">
+              <span v-for="point in mapPoints.slice(0, 8)" :key="point.name" class="badge mono tabular">
+                {{ point.name }} {{ point.value }}
+              </span>
             </div>
+          </section>
+
+          <section class="panel-box surface">
+            <div class="panel-head">
+              <h2>热门路径</h2>
+            </div>
+            <ul v-if="topPaths.length" class="rank-rows">
+              <li v-for="item in topPaths" :key="item.name">
+                <span class="mono">{{ item.name }}</span>
+                <strong class="mono tabular">{{ item.value }}</strong>
+              </li>
+            </ul>
+            <p v-else class="empty-note">暂无路径数据</p>
+          </section>
+        </div>
+
+        <section class="panel-box surface">
+          <div class="panel-head">
+            <h2>最近访问日志</h2>
+            <span class="badge mono tabular">最新 {{ recentLogs.length }} 条</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>IP</th>
+                  <th>地区</th>
+                  <th>路径</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="log in recentLogs" :key="log.id">
+                  <td class="mono tabular">{{ formatTime(log.time) }}</td>
+                  <td class="mono">{{ log.ip || "-" }}</td>
+                  <td>{{ formatLocation(log) }}</td>
+                  <td class="mono">{{ log.path }}</td>
+                  <td>
+                    <span :class="['badge', 'mono', log.status < 400 ? 'badge-success' : 'badge-danger']">
+                      {{ log.status }}
+                    </span>
+                  </td>
+                </tr>
+                <tr v-if="!recentLogs.length">
+                  <td colspan="5" class="empty-cell">暂无访问记录</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </section>
 
-        <section class="panel analytics-panel">
+        <section class="panel-box surface">
           <div class="panel-head">
-            <div>
-              <span class="section-kicker">Recent</span>
-              <h2>最近访问</h2>
-            </div>
-          </div>
-          <div class="log-table">
-            <div class="log-row log-head">
-              <span>时间</span>
-              <span>IP</span>
-              <span>地区</span>
-              <span>路径</span>
-              <span>状态</span>
-            </div>
-            <div v-for="log in recentLogs" :key="log.id" class="log-row">
-              <span>{{ formatTime(log.time) }}</span>
-              <span>{{ log.ip || "-" }}</span>
-              <span>{{ formatLocation(log) }}</span>
-              <span>{{ log.path }}</span>
-              <span>{{ log.status }}</span>
-            </div>
-            <div v-if="!recentLogs.length" class="state-box">暂无访问记录</div>
-          </div>
-        </section>
-
-        <section class="panel analytics-panel reports-panel">
-          <div class="panel-head">
-            <div>
-              <span class="section-kicker">Daily Report</span>
-              <h2>每日站点日报</h2>
-            </div>
-            <button v-if="reportAuthenticated && selectedReport" class="btn btn-ghost" :disabled="reportLoading" @click="regenerateReport">
-              {{ reportLoading ? "刷新中" : "重生成" }}
+            <h2>每日站点日报</h2>
+            <button
+              v-if="reportAuthenticated && selectedReport"
+              class="btn btn-secondary btn-sm"
+              type="button"
+              :disabled="reportLoading"
+              @click="regenerateReport"
+            >
+              {{ reportLoading ? "刷新中…" : "重新生成" }}
             </button>
           </div>
 
-          <form v-if="!reportAuthenticated" class="report-login" @submit.prevent="authenticateReports">
-            <input v-model="reportPassword" type="password" placeholder="管理员密码" />
-            <button class="btn" :disabled="reportLoading || !reportPassword.trim()">{{ reportLoading ? "验证中" : "查看日报" }}</button>
+          <form v-if="!reportAuthenticated" class="report-auth" @submit.prevent="authenticateReports">
+            <input v-model="reportPassword" type="password" placeholder="输入管理员密码查看归档日报" />
+            <button class="btn" type="submit" :disabled="reportLoading || !reportPassword.trim()">
+              {{ reportLoading ? "验证中…" : "查看日报" }}
+            </button>
           </form>
 
           <template v-else>
@@ -290,413 +323,374 @@ onMounted(() => {
               <button
                 v-for="report in reportSummaries"
                 :key="report.date"
-                :class="['chip', { active: selectedReport?.date === report.date }]"
+                type="button"
+                :class="['chip', 'mono', 'tabular', { active: selectedReport?.date === report.date }]"
                 @click="loadReport(report.date)"
               >
-                {{ report.date }} · {{ report.visits }}
+                {{ report.date }} ({{ report.visits }})
               </button>
             </div>
 
-            <div v-if="selectedReport" class="report-detail">
-              <div class="report-metrics">
-                <article><span>访客</span><strong>{{ selectedReport.visitors }}</strong></article>
-                <article><span>访问</span><strong>{{ selectedReport.visits }}</strong></article>
-                <article><span>短链点击</span><strong>{{ selectedReport.shortlinks.totalClicks }}</strong></article>
-                <article><span>响应</span><strong>{{ selectedReport.responseTime }}ms</strong></article>
-              </div>
-              <div class="report-lists">
+            <div v-if="selectedReport" class="report-content">
+              <dl class="metric-strip report-strip">
+                <div class="metric-cell">
+                  <dt class="metric-label">访客</dt>
+                  <dd class="metric-value">{{ selectedReport.visitors }}</dd>
+                </div>
+                <div class="metric-cell">
+                  <dt class="metric-label">访问</dt>
+                  <dd class="metric-value">{{ selectedReport.visits }}</dd>
+                </div>
+                <div class="metric-cell">
+                  <dt class="metric-label">短链点击</dt>
+                  <dd class="metric-value">{{ selectedReport.shortlinks.totalClicks }}</dd>
+                </div>
+                <div class="metric-cell">
+                  <dt class="metric-label">平均响应</dt>
+                  <dd class="metric-value">{{ selectedReport.responseTime }}ms</dd>
+                </div>
+              </dl>
+
+              <div class="report-three">
                 <div>
                   <h3>热门路径</h3>
-                  <p v-for="item in selectedReport.topPaths" :key="item.name"><span>{{ item.name }}</span><strong>{{ item.value }}</strong></p>
-                  <p v-if="!selectedReport.topPaths.length"><span>暂无数据</span><strong>0</strong></p>
+                  <ul class="rank-rows">
+                    <li v-for="item in selectedReport.topPaths" :key="item.name">
+                      <span class="mono">{{ item.name }}</span>
+                      <strong class="mono tabular">{{ item.value }}</strong>
+                    </li>
+                    <li v-if="!selectedReport.topPaths.length" class="empty-note">暂无数据</li>
+                  </ul>
                 </div>
                 <div>
-                  <h3>国家</h3>
-                  <p v-for="item in selectedReport.countries" :key="item.name"><span>{{ item.name }}</span><strong>{{ item.value }}</strong></p>
-                  <p v-if="!selectedReport.countries.length"><span>暂无数据</span><strong>0</strong></p>
+                  <h3>国家 / 地区</h3>
+                  <ul class="rank-rows">
+                    <li v-for="item in selectedReport.countries" :key="item.name">
+                      <span class="mono">{{ item.name }}</span>
+                      <strong class="mono tabular">{{ item.value }}</strong>
+                    </li>
+                    <li v-if="!selectedReport.countries.length" class="empty-note">暂无数据</li>
+                  </ul>
                 </div>
                 <div>
-                  <h3>短链</h3>
-                  <p v-for="item in selectedReport.shortlinks.topLinks" :key="item.code"><span>{{ item.name }}</span><strong>{{ item.value }}</strong></p>
-                  <p v-if="!selectedReport.shortlinks.topLinks.length"><span>暂无数据</span><strong>0</strong></p>
+                  <h3>短链排行</h3>
+                  <ul class="rank-rows">
+                    <li v-for="item in selectedReport.shortlinks.topLinks" :key="item.code">
+                      <span>{{ item.name }}</span>
+                      <strong class="mono tabular">{{ item.value }}</strong>
+                    </li>
+                    <li v-if="!selectedReport.shortlinks.topLinks.length" class="empty-note">暂无数据</li>
+                  </ul>
                 </div>
               </div>
-              <p class="report-foot">图片 {{ selectedReport.images.total }} 张，今日上传 {{ selectedReport.images.uploadedToday }} 张；留言 {{ selectedReport.messages.total }} 条，今日 {{ selectedReport.messages.createdToday }} 条。</p>
+
+              <p class="report-footnote tabular">
+                图库累计 {{ selectedReport.images.total }} 张（当日新增 {{ selectedReport.images.uploadedToday }} 张）；留言累计 {{ selectedReport.messages.total }} 条（当日新增 {{ selectedReport.messages.createdToday }} 条）。
+              </p>
             </div>
           </template>
 
-          <p v-if="reportError" class="soft-alert">{{ reportError }}</p>
+          <p v-if="reportError" class="auth-error report-err" role="alert">{{ reportError }}</p>
         </section>
-      </template>
-    </section>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.visits-view {
-  background:
-    radial-gradient(circle at 18% 14%, rgba(242, 160, 181, 0.16), transparent 34%),
-    radial-gradient(circle at 85% 4%, rgba(160, 140, 255, 0.12), transparent 32%);
-}
-
 .analytics-stack {
   display: grid;
-  gap: 16px;
+  gap: 20px;
 }
 
-.metric-grid {
+.analytics-stack > .metric-strip {
+  margin-bottom: 4px;
+}
+
+.two-col {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
 }
 
-.metric-card {
-  min-height: 132px;
-  display: flex;
-  flex-direction: column;
-  justify-content: end;
-  padding: 20px;
-}
-
-.metric-card span {
-  color: var(--text-muted);
-  font-size: 0.82rem;
-  font-weight: 800;
-}
-
-.metric-card strong {
-  margin-top: 8px;
-  color: var(--text);
-  font-size: clamp(2rem, 5vw, 3.4rem);
-  line-height: 1;
-}
-
-.analytics-panel {
-  padding: 22px;
+.panel-box {
+  padding: 22px 24px;
+  display: grid;
+  gap: 18px;
+  align-content: start;
 }
 
 .panel-head {
   display: flex;
-  align-items: end;
+  align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 18px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .panel-head h2 {
-  margin-top: 8px;
-  color: var(--text);
-  font-size: 1.55rem;
+  font-size: 1.04rem;
+  font-weight: 700;
 }
 
-.panel-head.compact {
-  align-items: start;
-  margin-bottom: 12px;
+.bar-list {
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.bar-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  margin-bottom: 5px;
+}
+
+.bar-track {
+  height: 6px;
+  border-radius: 3px;
+  background-color: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.bar-value {
+  display: block;
+  height: 100%;
+  background-color: var(--ink);
+  border-radius: 3px;
+}
+
+.hour-chart {
+  height: 170px;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+  padding-bottom: 22px;
+}
+
+.hour-col {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.hour-bar {
+  width: 100%;
+  background-color: var(--accent);
+  border-radius: 2px 2px 0 0;
+}
+
+.hour-tick {
+  position: absolute;
+  bottom: -20px;
+  left: 0;
+  color: var(--ink-muted);
+  font-size: 0.68rem;
 }
 
 .segmented {
-  display: flex;
-  gap: 6px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.22);
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-subtle);
 }
 
-.segmented button,
-.report-days .chip {
-  padding: 8px 12px;
-  border-radius: 999px;
-  color: var(--text-muted);
+.segmented button {
+  padding: 4px 10px;
+  border-radius: 3px;
+  color: var(--ink-secondary);
   font-size: 0.78rem;
-  font-weight: 800;
+  font-weight: 500;
 }
 
-.segmented button.active,
-.report-days .chip.active {
-  background: var(--accent);
+.segmented button.active {
+  background-color: var(--bg-elevated);
   color: var(--ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
 }
 
-.country-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.map-box {
+.geo-plot {
   position: relative;
-  width: 100%;
-  height: 460px;
+  height: 240px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg);
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background:
-    radial-gradient(circle at 68% 45%, rgba(160, 140, 255, 0.12), transparent 26%),
-    radial-gradient(circle at 48% 54%, rgba(242, 160, 181, 0.12), transparent 24%),
-    rgba(8, 10, 15, 0.44);
 }
 
-.map-box > span {
-  height: 100%;
-  display: grid;
-  place-items: center;
-  color: var(--text-muted);
-  font-weight: 800;
-}
-
-.map-frame {
+.geo-grid {
   position: absolute;
-  inset: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-sm);
+  inset: 0;
 }
 
-.grid-line {
+.g-h,
+.g-v {
   position: absolute;
-  background: rgba(255, 255, 255, 0.08);
+  background-color: var(--border);
 }
 
-.grid-line.horizontal {
+.g-h {
   left: 0;
   right: 0;
   height: 1px;
 }
 
-.grid-line.vertical {
+.g-v {
   top: 0;
   bottom: 0;
   width: 1px;
 }
 
-.grid-line.top {
-  top: 18%;
-}
-
-.grid-line.mid {
-  top: 50%;
-}
-
-.grid-line.bottom {
-  bottom: 18%;
-}
-
-.grid-line.left {
-  left: 22%;
-}
-
-.grid-line.mid.vertical {
-  left: 50%;
-}
-
-.grid-line.right {
-  right: 22%;
-}
-
-.map-point {
+.geo-dot {
   position: absolute;
-  border-radius: 999px;
-  background: var(--accent);
-  box-shadow: 0 0 28px rgba(242, 160, 181, 0.42);
+  border-radius: 50%;
+  background-color: var(--accent);
   transform: translate(-50%, -50%);
 }
 
-.map-box.heatmap .map-point {
-  background: radial-gradient(circle, rgba(255, 107, 107, 0.92), rgba(242, 160, 181, 0.36) 42%, transparent 70%);
-  filter: blur(1px);
-  box-shadow: none;
+.geo-plot.heatmap .geo-dot {
+  background: radial-gradient(circle, var(--accent) 0%, transparent 70%);
 }
 
-.map-labels {
-  position: absolute;
-  left: 18px;
-  right: 18px;
-  bottom: 18px;
+.geo-empty {
+  position: relative;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.geo-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
-.map-labels span {
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 9px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  background: rgba(8, 10, 15, 0.68);
-  color: var(--text-muted);
-  font-size: 0.72rem;
-  font-weight: 800;
+.rank-rows {
+  list-style: none;
+  border-top: 1px solid var(--border);
 }
 
-.insight-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.mini-panel {
-  min-height: 260px;
-}
-
-.rank-list,
-.report-lists > div {
-  display: grid;
-  gap: 10px;
-}
-
-.rank-list p,
-.report-lists p {
+.rank-rows li {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
 }
 
-.rank-list span,
-.report-lists span {
+.rank-rows span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.rank-list strong,
-.report-lists strong {
-  color: var(--text);
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
-.hour-bars {
-  height: 164px;
+.data-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  text-align: left;
+}
+
+.data-table th {
+  padding: 10px 14px;
+  background-color: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-weight: 600;
+  font-size: 0.78rem;
+}
+
+.data-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover {
+  background-color: var(--bg-subtle);
+}
+
+.empty-cell,
+.empty-note {
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+  text-align: center;
+  padding: 20px 0;
+}
+
+.report-auth {
   display: grid;
-  grid-template-columns: repeat(24, 1fr);
-  align-items: end;
-  gap: 4px;
-  padding-top: 18px;
-}
-
-.hour-bars span {
-  min-height: 8px;
-  border-radius: 999px 999px 0 0;
-  background: linear-gradient(180deg, var(--accent), rgba(160, 140, 255, 0.42));
-}
-
-.report-login {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 340px) auto;
   gap: 10px;
+  justify-content: start;
 }
 
 .report-days {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.report-detail {
-  display: grid;
-  gap: 16px;
-}
-
-.report-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-}
-
-.report-metrics article {
-  display: grid;
   gap: 6px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.045);
 }
 
-.report-metrics span,
-.report-foot {
-  color: var(--text-muted);
+.report-content {
+  display: grid;
+  gap: 20px;
+}
+
+.report-strip {
+  margin-bottom: 0;
+}
+
+.report-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.report-three h3 {
+  font-size: 0.9rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.report-footnote {
+  color: var(--ink-muted);
   font-size: 0.82rem;
-  font-weight: 800;
 }
 
-.report-metrics strong {
-  color: var(--accent-2);
-  font-size: 1.6rem;
+.report-err {
+  margin-top: 4px;
 }
 
-.report-lists {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-}
-
-.report-lists h3 {
-  color: var(--text);
-}
-
-.soft-alert {
-  margin-top: 12px;
-  color: var(--accent-3);
-  font-weight: 800;
-}
-
-.log-table {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-}
-
-.log-row {
-  display: grid;
-  grid-template-columns: 1.25fr 1fr 1.4fr 1fr 74px;
-  gap: 12px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--line);
-  color: var(--text-muted);
-  font-size: 0.84rem;
-  align-items: center;
-}
-
-.log-row:first-child {
-  border-top: 0;
-}
-
-.log-row span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.log-head {
-  background: rgba(255, 255, 255, 0.055);
-  color: var(--text);
-  font-weight: 800;
-}
-
-@media (max-width: 820px) {
-  .metric-grid,
-  .insight-grid,
-  .report-metrics,
-  .report-lists,
-  .report-login {
+@media (max-width: 860px) {
+  .two-col,
+  .report-three {
     grid-template-columns: 1fr;
   }
 
-  .map-box {
-    height: 340px;
-  }
-
-  .log-table {
-    overflow-x: auto;
-  }
-
-  .log-row {
-    min-width: 760px;
+  .report-auth {
+    grid-template-columns: 1fr;
   }
 }
 </style>
