@@ -1,5 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import {
+  Activity,
+  Bookmark,
+  ExternalLink,
+  Home,
+  Image as ImageIcon,
+  KeyRound,
+  Link2,
+  MessageSquare,
+  Moon,
+  Search,
+  SlidersHorizontal,
+  Sun,
+} from "@lucide/vue";
+import { type Component, computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useTheme } from "../composables/useTheme";
 
@@ -18,23 +32,25 @@ interface CommandItem {
   label: string;
   hint: string;
   group: string;
+  icon: Component;
   action: (event?: MouseEvent) => void;
 }
 
 const commands = computed<CommandItem[]>(() => [
-  { id: "home", label: "首页", hint: "/", group: "页面", action: () => router.push("/") },
-  { id: "image", label: "图片", hint: "/image", group: "空间", action: () => router.push("/image") },
-  { id: "bookmarks", label: "收藏", hint: "/bookmarks", group: "空间", action: () => router.push("/bookmarks") },
-  { id: "links", label: "短链", hint: "/links", group: "空间", action: () => router.push("/links") },
-  { id: "apikeys", label: "密钥", hint: "/apikeys", group: "空间", action: () => router.push("/apikeys") },
-  { id: "visits", label: "访问", hint: "/visits", group: "空间", action: () => router.push("/visits") },
-  { id: "messages", label: "留言", hint: "/messages", group: "空间", action: () => router.push("/messages") },
-  { id: "admin", label: "后台", hint: "/admin", group: "空间", action: () => router.push("/admin") },
+  { id: "home", label: "首页", hint: "/", group: "页面", icon: Home, action: () => router.push("/") },
+  { id: "image", label: "图片", hint: "/image", group: "空间", icon: ImageIcon, action: () => router.push("/image") },
+  { id: "bookmarks", label: "收藏", hint: "/bookmarks", group: "空间", icon: Bookmark, action: () => router.push("/bookmarks") },
+  { id: "links", label: "短链", hint: "/links", group: "空间", icon: Link2, action: () => router.push("/links") },
+  { id: "apikeys", label: "密钥", hint: "/apikeys", group: "空间", icon: KeyRound, action: () => router.push("/apikeys") },
+  { id: "visits", label: "访问", hint: "/visits", group: "空间", icon: Activity, action: () => router.push("/visits") },
+  { id: "messages", label: "留言", hint: "/messages", group: "空间", icon: MessageSquare, action: () => router.push("/messages") },
+  { id: "admin", label: "后台", hint: "/admin", group: "空间", icon: SlidersHorizontal, action: () => router.push("/admin") },
   {
     id: "qq",
     label: "QQ群解析",
     hint: "qq.jisoolove.top",
     group: "外部",
+    icon: ExternalLink,
     action: () => window.open("https://qq.jisoolove.top", "_blank", "noopener,noreferrer"),
   },
   {
@@ -42,6 +58,7 @@ const commands = computed<CommandItem[]>(() => [
     label: "提醒中心",
     hint: "remind.jisoolove.top",
     group: "外部",
+    icon: ExternalLink,
     action: () => window.open("https://remind.jisoolove.top", "_blank", "noopener,noreferrer"),
   },
   {
@@ -49,6 +66,7 @@ const commands = computed<CommandItem[]>(() => [
     label: theme.value === "dark" ? "切换到白昼" : "切换到夜间",
     hint: "Theme",
     group: "外观",
+    icon: theme.value === "dark" ? Sun : Moon,
     action: (e) => toggleTheme(e),
   },
 ]);
@@ -118,10 +136,7 @@ watch(filtered, () => {
         @keydown="onKeydown"
       >
         <div class="palette-search">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-            <path d="M13.5 13.5L17 17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-          </svg>
+          <Search :size="16" :stroke-width="1.8" />
           <input
             ref="inputRef"
             v-model="query"
@@ -145,8 +160,11 @@ watch(filtered, () => {
             @click="run(item, $event)"
           >
             <span class="palette-item-main">
-              <span class="palette-group">{{ item.group }}</span>
+              <span class="palette-icon">
+                <component :is="item.icon" :size="15" :stroke-width="1.75" />
+              </span>
               <strong>{{ item.label }}</strong>
+              <span class="palette-group">{{ item.group }}</span>
             </span>
             <span class="palette-hint mono">{{ item.hint }}</span>
           </button>
@@ -189,12 +207,6 @@ watch(filtered, () => {
   color: var(--ink-muted);
 }
 
-.palette-search svg {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
 .palette-search input {
   border: 0;
   padding: 4px 0;
@@ -231,7 +243,7 @@ watch(filtered, () => {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-radius: var(--radius-sm);
   text-align: left;
   transition: background-color var(--t-fast);
@@ -248,14 +260,31 @@ watch(filtered, () => {
   min-width: 0;
 }
 
-.palette-group {
+.palette-icon {
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
-  padding: 2px 8px;
-  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-xs);
   background-color: var(--bg-subtle);
   border: 1px solid var(--border);
+  color: var(--ink-secondary);
+}
+
+.palette-item.active .palette-icon {
+  color: var(--accent);
+  border-color: var(--accent-soft);
+  background-color: var(--accent-soft);
+}
+
+.palette-group {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background-color: var(--bg-subtle);
   color: var(--ink-muted);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
 }
 
 .palette-item strong {

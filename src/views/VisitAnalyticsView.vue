@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { RefreshCw } from "@lucide/vue";
 import { computed, onMounted, ref } from "vue";
+import { toast } from "vue-sonner";
 import siteReportService, { type DailySiteReport, type DailySiteReportSummary } from "../services/siteReportService";
 import { visitAnalyticsService, type AccessAnalytics } from "../services/visitAnalyticsService";
 
@@ -107,9 +109,10 @@ const regenerateReport = async () => {
   const result = await siteReportService.regenerateDailyReport(selectedReport.value.date);
   if (result.success && result.data) {
     selectedReport.value = result.data;
+    toast.success("日报已重新生成");
     await loadReportSummaries();
   } else {
-    reportError.value = result.error || "刷新失败";
+    toast.error(result.error || "刷新失败");
   }
   reportLoading.value = false;
 };
@@ -135,7 +138,8 @@ onMounted(() => {
         </div>
         <div class="page-actions">
           <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="loadAnalytics">
-            {{ loading ? "刷新中…" : "刷新" }}
+            <RefreshCw :size="14" :stroke-width="1.8" :class="{ spin: loading }" />
+            <span>刷新</span>
           </button>
         </div>
       </header>
@@ -392,6 +396,10 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
 .analytics-stack {
   display: grid;
   gap: 16px;

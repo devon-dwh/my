@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { Check, Copy, Lock, LogOut, RefreshCw, Trash2, Upload, X } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { toast } from "vue-sonner";
 import { onSpotlightMove } from "../composables/useSpotlight";
 import imageService, { type GalleryImage } from "../services/imageService";
 
@@ -14,7 +16,6 @@ interface GalleryItem {
 
 const loading = ref(false);
 const error = ref<string | null>(null);
-const notice = ref<string | null>(null);
 const remoteImages = ref<GalleryImage[]>([]);
 const adminToken = ref(imageService.getAdminToken() || "");
 const isAuthenticated = ref(false);
@@ -24,6 +25,7 @@ const previewImage = ref<GalleryItem | null>(null);
 const deletingImage = ref<GalleryImage | null>(null);
 const uploading = ref(false);
 const deleting = ref(false);
+const copiedId = ref<string | null>(null);
 const uploadFile = ref<File | null>(null);
 const uploadForm = ref({ title: "", alt: "", tone: "图片存储" });
 
@@ -69,7 +71,6 @@ const authenticate = async () => {
   const result = await imageService.verifyAdminPassword(token);
   if (result.success) {
     isAuthenticated.value = true;
-    notice.value = null;
     await loadImages();
   } else {
     isAuthenticated.value = false;
@@ -84,7 +85,6 @@ const logout = () => {
   adminToken.value = "";
   remoteImages.value = [];
   isAuthenticated.value = false;
-  notice.value = null;
   error.value = null;
 };
 
@@ -100,41 +100,43 @@ const selectFile = (event: Event) => {
 const uploadImage = async () => {
   if (!uploadFile.value) return;
   uploading.value = true;
-  error.value = null;
   const result = await imageService.uploadImage(uploadFile.value, uploadForm.value);
   if (result.success) {
-    notice.value = "已上传";
+    toast.success("图片已上传");
     uploadFile.value = null;
     uploadForm.value = { title: "", alt: "", tone: "图片存储" };
     adminOpen.value = false;
     await loadImages();
   } else {
-    error.value = result.error || "上传失败";
+    toast.error(result.error || "上传失败");
   }
   uploading.value = false;
 };
 
-const copyUrl = async (url: string) => {
+const copyUrl = async (id: string, url: string) => {
   try {
     await navigator.clipboard.writeText(url);
-    notice.value = "直链已复制";
+    copiedId.value = id;
+    toast.success("直链已复制");
+    window.setTimeout(() => {
+      if (copiedId.value === id) copiedId.value = null;
+    }, 1800);
   } catch {
-    error.value = "复制失败";
+    toast.error("复制失败");
   }
 };
 
 const deleteImage = async () => {
   if (!deletingImage.value) return;
   deleting.value = true;
-  error.value = null;
   const result = await imageService.deleteImage(deletingImage.value.id);
   if (result.success) {
-    notice.value = "已删除";
+    toast.success("图片已删除");
     if (previewImage.value?.id === deletingImage.value.id) previewImage.value = null;
     deletingImage.value = null;
     await loadImages();
   } else {
-    error.value = result.error || "删除失败";
+    toast.error(result.error || "删除失败");
   }
   deleting.value = false;
 };
@@ -162,7 +164,10 @@ onUnmounted(() => {
     <div class="container">
       <section v-if="!isAuthenticated" class="auth-gate">
         <form class="auth-card surface" @submit.prevent="authenticate">
-          <h1>图片</h1>
+          <div class="auth-title">
+            <Lock :size="18" :stroke-width="1.8" />
+            <h1>图片</h1>
+          </div>
           <label class="field">
             <span class="field-label">密码</span>
             <input
@@ -187,18 +192,20 @@ onUnmounted(() => {
             <span class="page-meta tabular">{{ images.length }}</span>
           </div>
           <div class="page-actions">
-            <button class="btn" type="button" @click="adminOpen = true">上传</button>
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="loadImages">
-              {{ loading ? "同步中…" : "刷新" }}
+            <button class="btn" type="button" @click="adminOpen = true">
+              <Upload :size="15" :stroke-width="1.9" />
+              <span>上传</span>
             </button>
-            <button class="btn btn-ghost btn-sm" type="button" @click="logout">退出</button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="loadImages">
+              <RefreshCw :size="14" :stroke-width="1.8" :class="{ spin: loading }" />
+              <span>刷新</span>
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="logout">
+              <LogOut :size="14" :stroke-width="1.8" />
+              <span>退出</span>
+            </button>
           </div>
         </header>
-
-        <div v-if="notice" class="alert alert-success" role="status">
-          <span>{{ notice }}</span>
-          <button class="alert-dismiss" type="button" @click="notice = null">关闭</button>
-        </div>
 
         <div v-if="error" class="alert" role="alert">
           <span>{{ error }}</span>
@@ -225,8 +232,14 @@ onUnmounted(() => {
                 <span class="badge">{{ image.tone }}</span>
               </div>
               <div class="caption-actions">
-                <button class="btn btn-ghost btn-sm" type="button" @click="copyUrl(image.src)">复制</button>
-                <button class="btn btn-danger btn-sm" type="button" @click="deletingImage = image.remote">删除</button>
+                <button class="btn btn-ghost btn-sm" type="button" @click="copyUrl(image.id, image.src)">
+                  <Check v-if="copiedId === image.id" :size="14" :stroke-width="2" />
+                  <Copy v-else :size="14" :stroke-width="1.8" />
+                  <span>{{ copiedId === image.id ? "已复制" : "复制" }}</span>
+                </button>
+                <button class="btn btn-danger btn-sm" type="button" @click="deletingImage = image.remote">
+                  <Trash2 :size="14" :stroke-width="1.8" />
+                </button>
               </div>
             </figcaption>
           </figure>
@@ -246,8 +259,13 @@ onUnmounted(() => {
           <div class="lightbox-bar">
             <strong>{{ previewImage.title }}</strong>
             <div class="lightbox-actions">
-              <button class="btn btn-secondary btn-sm" type="button" @click="copyUrl(previewImage.src)">复制直链</button>
-              <button class="btn btn-ghost btn-sm" type="button" @click="previewImage = null">关闭</button>
+              <button class="btn btn-secondary btn-sm" type="button" @click="copyUrl(previewImage.id, previewImage.src)">
+                <Copy :size="14" :stroke-width="1.8" />
+                <span>复制直链</span>
+              </button>
+              <button class="btn btn-ghost btn-sm" type="button" @click="previewImage = null">
+                <X :size="15" :stroke-width="1.8" />
+              </button>
             </div>
           </div>
         </div>
@@ -260,7 +278,9 @@ onUnmounted(() => {
         <form class="modal-card" role="dialog" aria-modal="true" @click.stop @submit.prevent="uploadImage">
           <div class="modal-head">
             <h2>上传图片</h2>
-            <button class="btn btn-ghost btn-sm" type="button" @click="adminOpen = false">关闭</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="adminOpen = false">
+              <X :size="16" :stroke-width="1.8" />
+            </button>
           </div>
           <div class="modal-body">
             <div class="field">
@@ -296,7 +316,9 @@ onUnmounted(() => {
         <form class="modal-card delete-dialog" role="dialog" aria-modal="true" @click.stop @submit.prevent="deleteImage">
           <div class="modal-head">
             <h2>删除图片</h2>
-            <button class="btn btn-ghost btn-sm" type="button" @click="deletingImage = null">关闭</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="deletingImage = null">
+              <X :size="16" :stroke-width="1.8" />
+            </button>
           </div>
           <div class="modal-body">
             <p class="delete-copy">确认删除「{{ deletingImage.title }}」？</p>
@@ -314,6 +336,17 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+.auth-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+
 .gallery-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

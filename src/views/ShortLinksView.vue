@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { BarChart3, Check, Copy, ExternalLink, Lock, LogOut, Pencil, Plus, RefreshCw, Trash2, X } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { toast } from "vue-sonner";
 import { onSpotlightMove } from "../composables/useSpotlight";
 import shortLinkService, {
   type LinkRiskAssessment,
@@ -15,7 +17,6 @@ const password = ref("");
 const loading = ref(false);
 const refreshing = ref(false);
 const error = ref<string | null>(null);
-const notice = ref<string | null>(null);
 const showForm = ref(false);
 const editingLink = ref<ShortLinkSummary | null>(null);
 const selectedStats = ref<ShortLinkStatsData | null>(null);
@@ -23,6 +24,7 @@ const statsLoading = ref(false);
 const riskLoading = ref(false);
 const riskAssessment = ref<LinkRiskAssessment | null>(null);
 const riskConfirmed = ref(false);
+const copiedCode = ref<string | null>(null);
 const links = ref<ShortLinkSummary[]>([]);
 const totals = ref<ShortLinkTotals>({ totalLinks: 0, activeLinks: 0, totalClicks: 0, todayClicks: 0 });
 
@@ -158,16 +160,15 @@ const submitForm = async () => {
   try {
     const url = new URL(formData.value.targetUrl.trim());
     if (url.protocol !== "http:" && url.protocol !== "https:") {
-      error.value = "目标 URL 仅支持 http / https";
+      toast.error("目标 URL 仅支持 http / https");
       return;
     }
   } catch {
-    error.value = "无效 URL";
+    toast.error("无效 URL");
     return;
   }
 
   loading.value = true;
-  error.value = null;
   const payload: ShortLinkInput = {
     title: formData.value.title.trim(),
     targetUrl: formData.value.targetUrl.trim(),
@@ -181,11 +182,11 @@ const submitForm = async () => {
     : await shortLinkService.createShortLink({ ...payload, code: formData.value.code?.trim() || undefined });
 
   if (result.success) {
-    notice.value = editingLink.value ? "已更新" : "已创建";
+    toast.success(editingLink.value ? "短链已更新" : "短链已创建");
     resetForm();
     await loadLinks();
   } else {
-    error.value = result.error || "保存失败";
+    toast.error(result.error || "保存失败");
   }
   loading.value = false;
 };
@@ -193,9 +194,13 @@ const submitForm = async () => {
 const copyShortUrl = async (link: ShortLinkSummary) => {
   try {
     await navigator.clipboard.writeText(link.shortUrl || shortLinkService.buildShortUrl(link.code));
-    notice.value = "已复制";
+    copiedCode.value = link.code;
+    toast.success("短链已复制");
+    window.setTimeout(() => {
+      if (copiedCode.value === link.code) copiedCode.value = null;
+    }, 1800);
   } catch {
-    error.value = "复制失败";
+    toast.error("复制失败");
   }
 };
 
@@ -208,7 +213,7 @@ const showStats = async (link: ShortLinkSummary) => {
   selectedStats.value = null;
   const result = await shortLinkService.getShortLinkStats(link.code, 30);
   if (result.success && result.data) selectedStats.value = result.data;
-  else error.value = result.error || "统计加载失败";
+  else toast.error(result.error || "统计加载失败");
   statsLoading.value = false;
 };
 
@@ -217,11 +222,11 @@ const deleteLink = async (link: ShortLinkSummary) => {
   loading.value = true;
   const result = await shortLinkService.deleteShortLink(link.code);
   if (result.success) {
-    notice.value = "已删除";
+    toast.success("短链已删除");
     if (selectedStats.value?.code === link.code) selectedStats.value = null;
     await loadLinks();
   } else {
-    error.value = result.error || "删除失败";
+    toast.error(result.error || "删除失败");
   }
   loading.value = false;
 };
@@ -283,7 +288,10 @@ onMounted(() => {
     <div class="container">
       <section v-if="!isAuthenticated" class="auth-gate">
         <form class="auth-card surface" @submit.prevent="authenticate">
-          <h1>短链</h1>
+          <div class="auth-title">
+            <Lock :size="18" :stroke-width="1.8" />
+            <h1>短链</h1>
+          </div>
           <label class="field">
             <span class="field-label">密码</span>
             <input v-model="password" type="password" autocomplete="current-password" placeholder="输入访问密码" :disabled="loading" />
@@ -302,11 +310,18 @@ onMounted(() => {
             <span class="page-meta tabular">{{ totals.totalLinks }}</span>
           </div>
           <div class="page-actions">
-            <button class="btn" type="button" @click="showAdd">新建</button>
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="refreshing" @click="refreshData">
-              {{ refreshing ? "刷新中…" : "刷新" }}
+            <button class="btn" type="button" @click="showAdd">
+              <Plus :size="15" :stroke-width="2" />
+              <span>新建</span>
             </button>
-            <button class="btn btn-ghost btn-sm" type="button" @click="logout">退出</button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="refreshing" @click="refreshData">
+              <RefreshCw :size="14" :stroke-width="1.8" :class="{ spin: refreshing }" />
+              <span>刷新</span>
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="logout">
+              <LogOut :size="14" :stroke-width="1.8" />
+              <span>退出</span>
+            </button>
           </div>
         </header>
 
@@ -328,11 +343,6 @@ onMounted(() => {
             <dd class="metric-value">{{ totals.todayClicks }}</dd>
           </div>
         </dl>
-
-        <div v-if="notice" class="alert alert-success" role="status">
-          <span>{{ notice }}</span>
-          <button class="alert-dismiss" type="button" @click="notice = null">关闭</button>
-        </div>
 
         <div v-if="error" class="alert" role="alert">
           <span>{{ error }}</span>
@@ -370,8 +380,13 @@ onMounted(() => {
             <div class="short-bar">
               <code class="mono">{{ link.shortUrl }}</code>
               <div class="short-bar-actions">
-                <button type="button" @click="copyShortUrl(link)">复制</button>
-                <button type="button" @click="openShortUrl(link)">打开</button>
+                <button type="button" aria-label="复制" @click="copyShortUrl(link)">
+                  <Check v-if="copiedCode === link.code" :size="14" :stroke-width="2" />
+                  <Copy v-else :size="14" :stroke-width="1.8" />
+                </button>
+                <button type="button" aria-label="打开" @click="openShortUrl(link)">
+                  <ExternalLink :size="14" :stroke-width="1.8" />
+                </button>
               </div>
             </div>
 
@@ -395,9 +410,16 @@ onMounted(() => {
             <footer class="link-foot">
               <span class="mono last-seen">{{ shortLinkService.formatShortDate(link.lastAccessedAt) }}</span>
               <div class="link-actions">
-                <button class="btn btn-secondary btn-sm" type="button" @click="showStats(link)">统计</button>
-                <button class="btn btn-ghost btn-sm" type="button" @click="showEdit(link)">编辑</button>
-                <button class="btn btn-danger btn-sm" type="button" @click="deleteLink(link)">删除</button>
+                <button class="btn btn-secondary btn-sm" type="button" @click="showStats(link)">
+                  <BarChart3 :size="13" :stroke-width="1.8" />
+                  <span>统计</span>
+                </button>
+                <button class="btn btn-ghost btn-sm" type="button" aria-label="编辑" @click="showEdit(link)">
+                  <Pencil :size="13" :stroke-width="1.8" />
+                </button>
+                <button class="btn btn-danger btn-sm" type="button" aria-label="删除" @click="deleteLink(link)">
+                  <Trash2 :size="13" :stroke-width="1.8" />
+                </button>
               </div>
             </footer>
           </article>
@@ -419,7 +441,9 @@ onMounted(() => {
                   点击 {{ selectedStats.total.totalClicks }} / 访客 {{ selectedStats.total.uniqueVisitors }} / {{ shortLinkService.formatDate(selectedStats.total.lastAccessedAt) }}
                 </p>
               </div>
-              <button class="btn btn-secondary btn-sm" type="button" @click="selectedStats = null">关闭</button>
+              <button class="btn btn-ghost btn-sm" type="button" @click="selectedStats = null">
+                <X :size="15" :stroke-width="1.8" />
+              </button>
             </header>
 
             <div class="daily-bars" aria-label="近30天点击">
@@ -460,7 +484,9 @@ onMounted(() => {
         <form class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shortlink-form-title" @click.stop @submit.prevent="submitForm">
           <div class="modal-head">
             <h2 id="shortlink-form-title">{{ editingLink ? "编辑短链" : "新建短链" }}</h2>
-            <button class="btn btn-ghost btn-sm" type="button" @click="resetForm">关闭</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="resetForm">
+              <X :size="16" :stroke-width="1.8" />
+            </button>
           </div>
 
           <div class="modal-body">
@@ -528,6 +554,17 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+.auth-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+
 .link-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 336px), 1fr));
@@ -608,18 +645,23 @@ onMounted(() => {
 .short-bar-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .short-bar-actions button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-xs);
   color: var(--ink-secondary);
-  font-size: 0.76rem;
-  font-weight: 600;
+  transition: color var(--t-fast), background-color var(--t-fast);
 }
 
 .short-bar-actions button:hover {
   color: var(--accent);
+  background-color: var(--bg-elevated);
 }
 
 .link-stats {

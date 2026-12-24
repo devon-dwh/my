@@ -5,7 +5,10 @@ const year = new Date().getFullYear();
 <template>
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span class="mono">Devon · {{ year }}</span>
+      <div class="footer-brand">
+        <span class="art-script footer-sign">Devon</span>
+        <span class="mono footer-year">· {{ year }}</span>
+      </div>
       <span class="mono">jisoolove.top</span>
     </div>
   </footer>
@@ -13,6 +16,8 @@ const year = new Date().getFullYear();
 
 <style scoped>
 .site-footer {
+  position: relative;
+  z-index: 1;
   border-top: 1px solid var(--border);
 }
 
@@ -21,8 +26,20 @@ const year = new Date().getFullYear();
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 0;
+  padding: 18px 0;
   color: var(--ink-muted);
   font-size: 0.76rem;
+}
+
+.footer-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.footer-sign {
+  font-size: 1.4rem;
+  color: var(--ink);
+  line-height: 1;
 }
 </style>

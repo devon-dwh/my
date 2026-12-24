@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { ArrowUpRight } from "@lucide/vue";
 import { onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import SignalCanvas from "../components/SignalCanvas.vue";
-import { onSpotlightMove } from "../composables/useSpotlight";
+import { onTiltLeave, onTiltMove } from "../composables/useSpotlight";
 import { statisticsService, type Statistics } from "../services/statisticsService";
 
 const stats = ref<Statistics | null>(null);
@@ -46,7 +47,17 @@ onUnmounted(() => {
     <section class="container stage">
       <div class="stage-top">
         <div class="stage-identity">
-          <h1 class="stage-wordmark">Devon<span class="accent-dot">.</span></h1>
+          <div class="signature-wrap">
+            <h1 class="stage-wordmark art-script">Devon</h1>
+            <svg class="signature-flourish" viewBox="0 0 220 18" fill="none" aria-hidden="true">
+              <path
+                d="M4 13C56 5 138 3 214 9"
+                stroke="var(--accent)"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
           <span class="live-pill mono">
             <span class="live-led" aria-hidden="true" />
             <span>ONLINE</span>
@@ -70,13 +81,14 @@ onUnmounted(() => {
       <div class="bento-grid">
         <!-- Row 1: 图片 (5) + 收藏 (4) + 留言 (3) -->
         <RouterLink
-          class="bento-tile span-5 tile-tall spotlight-card"
+          class="bento-tile span-5 tile-tall spotlight-card tilt-card"
           to="/image"
-          @pointermove="onSpotlightMove"
+          @pointermove="onTiltMove"
+          @pointerleave="onTiltLeave"
         >
           <div class="tile-art" aria-hidden="true">
             <svg viewBox="0 0 240 120" fill="none">
-              <rect x="24" y="18" width="124" height="84" rx="8" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
+              <rect x="24" y="18" width="124" height="84" rx="8" stroke="currentColor" stroke-width="1.2" opacity="0.4" />
               <rect x="64" y="32" width="144" height="72" rx="8" stroke="currentColor" stroke-width="1.4" />
               <circle cx="94" cy="56" r="9" stroke="var(--accent)" stroke-width="1.5" />
               <path d="M68 96l38-30 28 22 24-18 46 28" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" opacity="0.7" />
@@ -87,14 +99,17 @@ onUnmounted(() => {
               <h2>图片</h2>
               <span class="mono tile-path">/image</span>
             </div>
-            <span class="tile-arrow" aria-hidden="true">↗</span>
+            <span class="tile-arrow" aria-hidden="true">
+              <ArrowUpRight :size="15" :stroke-width="1.8" />
+            </span>
           </div>
         </RouterLink>
 
         <RouterLink
-          class="bento-tile span-4 tile-tall spotlight-card"
+          class="bento-tile span-4 tile-tall spotlight-card tilt-card"
           to="/bookmarks"
-          @pointermove="onSpotlightMove"
+          @pointermove="onTiltMove"
+          @pointerleave="onTiltLeave"
         >
           <div class="tile-art" aria-hidden="true">
             <svg viewBox="0 0 200 120" fill="none">
@@ -109,14 +124,17 @@ onUnmounted(() => {
               <h2>收藏</h2>
               <span class="mono tile-path">/bookmarks</span>
             </div>
-            <span class="tile-arrow" aria-hidden="true">↗</span>
+            <span class="tile-arrow" aria-hidden="true">
+              <ArrowUpRight :size="15" :stroke-width="1.8" />
+            </span>
           </div>
         </RouterLink>
 
         <RouterLink
-          class="bento-tile span-3 tile-tall spotlight-card"
+          class="bento-tile span-3 tile-tall spotlight-card tilt-card"
           to="/messages"
-          @pointermove="onSpotlightMove"
+          @pointermove="onTiltMove"
+          @pointerleave="onTiltLeave"
         >
           <div class="tile-art" aria-hidden="true">
             <svg viewBox="0 0 160 120" fill="none">
@@ -131,15 +149,18 @@ onUnmounted(() => {
               <h2>留言</h2>
               <span class="mono tile-path">/messages</span>
             </div>
-            <span class="tile-arrow" aria-hidden="true">↗</span>
+            <span class="tile-arrow" aria-hidden="true">
+              <ArrowUpRight :size="15" :stroke-width="1.8" />
+            </span>
           </div>
         </RouterLink>
 
         <!-- Row 2: 短链 (4) + 密钥 (4) + 访问 (4) -->
         <RouterLink
-          class="bento-tile span-4 spotlight-card"
+          class="bento-tile span-4 spotlight-card tilt-card"
           to="/links"
-          @pointermove="onSpotlightMove"
+          @pointermove="onTiltMove"
+          @pointerleave="onTiltLeave"
         >
           <div class="tile-art compact" aria-hidden="true">
             <svg viewBox="0 0 200 76" fill="none">
@@ -154,14 +175,17 @@ onUnmounted(() => {
               <h2>短链</h2>
               <span class="mono tile-path">/links</span>
             </div>
-            <span class="tile-arrow" aria-hidden="true">↗</span>
+            <span class="tile-arrow" aria-hidden="true">
+              <ArrowUpRight :size="15" :stroke-width="1.8" />
+            </span>
           </div>
         </RouterLink>
 
         <RouterLink
-          class="bento-tile span-4 spotlight-card"
+          class="bento-tile span-4 spotlight-card tilt-card"
           to="/apikeys"
-          @pointermove="onSpotlightMove"
+          @pointermove="onTiltMove"
+          @pointerleave="onTiltLeave"
         >
           <div class="tile-art compact" aria-hidden="true">
             <svg viewBox="0 0 200 76" fill="none">
@@ -175,14 +199,17 @@ onUnmounted(() => {
               <h2>密钥</h2>
               <span class="mono tile-path">/apikeys</span>
             </div>
-            <span class="tile-arrow" aria-hidden="true">↗</span>
+            <span class="tile-arrow" aria-hidden="true">
+              <ArrowUpRight :size="15" :stroke-width="1.8" />
+            </span>
           </div>
         </RouterLink>
 
         <RouterLink
-          class="bento-tile span-4 spotlight-card"
+          class="bento-tile span-4 spotlight-card tilt-card"
           to="/visits"
-          @pointermove="onSpotlightMove"
+          @pointermove="onTiltMove"
+          @pointerleave="onTiltLeave"
         >
           <div class="tile-art compact" aria-hidden="true">
             <svg viewBox="0 0 200 76" fill="none">
@@ -200,54 +227,65 @@ onUnmounted(() => {
               <h2>访问</h2>
               <span class="mono tile-path">/visits</span>
             </div>
-            <span class="tile-arrow" aria-hidden="true">↗</span>
+            <span class="tile-arrow" aria-hidden="true">
+              <ArrowUpRight :size="15" :stroke-width="1.8" />
+            </span>
           </div>
         </RouterLink>
 
         <!-- Row 3: External Projects & Admin -->
         <a
-          class="bento-tile span-5 tile-strip spotlight-card"
+          class="bento-tile span-5 tile-strip spotlight-card tilt-card"
           href="https://qq.jisoolove.top"
           target="_blank"
           rel="noopener noreferrer"
-          @pointermove="onSpotlightMove"
+          @pointermove="onTiltMove"
+          @pointerleave="onTiltLeave"
         >
           <div class="tile-foot">
             <div>
               <h2>QQ群解析</h2>
               <span class="mono tile-path">qq.jisoolove.top</span>
             </div>
-            <span class="tile-arrow" aria-hidden="true">↗</span>
+            <span class="tile-arrow" aria-hidden="true">
+              <ArrowUpRight :size="15" :stroke-width="1.8" />
+            </span>
           </div>
         </a>
 
         <a
-          class="bento-tile span-4 tile-strip spotlight-card"
+          class="bento-tile span-4 tile-strip spotlight-card tilt-card"
           href="https://remind.jisoolove.top"
           target="_blank"
           rel="noopener noreferrer"
-          @pointermove="onSpotlightMove"
+          @pointermove="onTiltMove"
+          @pointerleave="onTiltLeave"
         >
           <div class="tile-foot">
             <div>
               <h2>提醒中心</h2>
               <span class="mono tile-path">remind.jisoolove.top</span>
             </div>
-            <span class="tile-arrow" aria-hidden="true">↗</span>
+            <span class="tile-arrow" aria-hidden="true">
+              <ArrowUpRight :size="15" :stroke-width="1.8" />
+            </span>
           </div>
         </a>
 
         <RouterLink
-          class="bento-tile span-3 tile-strip spotlight-card"
+          class="bento-tile span-3 tile-strip spotlight-card tilt-card"
           to="/admin"
-          @pointermove="onSpotlightMove"
+          @pointermove="onTiltMove"
+          @pointerleave="onTiltLeave"
         >
           <div class="tile-foot">
             <div>
               <h2>后台</h2>
               <span class="mono tile-path">/admin</span>
             </div>
-            <span class="tile-arrow" aria-hidden="true">↗</span>
+            <span class="tile-arrow" aria-hidden="true">
+              <ArrowUpRight :size="15" :stroke-width="1.8" />
+            </span>
           </div>
         </RouterLink>
       </div>
@@ -257,12 +295,12 @@ onUnmounted(() => {
 
 <style scoped>
 .home-page {
-  padding: 52px 0 84px;
+  padding: 44px 0 84px;
 }
 
 .stage {
   display: grid;
-  gap: 24px;
+  gap: 20px;
 }
 
 .stage-top {
@@ -275,20 +313,44 @@ onUnmounted(() => {
 
 .stage-identity {
   display: flex;
-  align-items: baseline;
-  gap: 18px;
+  align-items: center;
+  gap: 22px;
   flex-wrap: wrap;
 }
 
-.stage-wordmark {
-  font-size: clamp(2.8rem, 6vw, 4.4rem);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 0.98;
+.signature-wrap {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 6px;
 }
 
-.accent-dot {
-  color: var(--accent);
+.stage-wordmark {
+  font-size: clamp(3.9rem, 8.8vw, 6.2rem);
+  line-height: 0.92;
+  color: var(--ink);
+  padding-right: 12px;
+}
+
+.signature-flourish {
+  position: absolute;
+  left: 6px;
+  right: 8px;
+  bottom: -2px;
+  width: calc(100% - 14px);
+  height: 16px;
+  overflow: visible;
+}
+
+.signature-flourish path {
+  stroke-dasharray: 240;
+  stroke-dashoffset: 240;
+  animation: draw-stroke 1.1s var(--ease-out) 0.15s forwards;
+}
+
+@keyframes draw-stroke {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .live-pill {
@@ -340,11 +402,11 @@ onUnmounted(() => {
 }
 
 .stage-signal {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .bento-section {
-  margin-top: 24px;
+  margin-top: 22px;
 }
 
 .bento-grid {
@@ -403,7 +465,7 @@ onUnmounted(() => {
 }
 
 .bento-tile:hover .tile-art {
-  transform: scale(1.03);
+  transform: scale(1.035);
 }
 
 .tile-foot {
@@ -435,7 +497,6 @@ onUnmounted(() => {
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--ink-muted);
-  font-size: 0.85rem;
   transition: border-color var(--t-fast), color var(--t-fast), transform var(--t-fast), background-color var(--t-fast);
 }
 
@@ -460,7 +521,7 @@ onUnmounted(() => {
 
 @media (max-width: 600px) {
   .home-page {
-    padding: 32px 0 64px;
+    padding: 28px 0 64px;
   }
 
   .span-5,

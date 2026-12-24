@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowUpRight, Search, SlidersHorizontal } from "@lucide/vue";
 import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { onSpotlightMove } from "../composables/useSpotlight";
@@ -75,18 +76,24 @@ onMounted(loadBookmarks);
           <span class="page-meta tabular">{{ filtered.length }} / {{ websites.length }}</span>
         </div>
         <div class="page-actions">
-          <RouterLink class="btn btn-secondary btn-sm" to="/admin">管理</RouterLink>
+          <RouterLink class="btn btn-secondary btn-sm" to="/admin">
+            <SlidersHorizontal :size="14" :stroke-width="1.8" />
+            <span>管理</span>
+          </RouterLink>
         </div>
       </header>
 
       <section class="toolbar">
-        <input
-          v-model="searchQuery"
-          class="search-input"
-          type="search"
-          placeholder="搜索…"
-          aria-label="搜索收藏"
-        />
+        <div class="search-field">
+          <Search class="search-icon" :size="15" :stroke-width="1.8" />
+          <input
+            v-model="searchQuery"
+            class="search-input"
+            type="search"
+            placeholder="搜索…"
+            aria-label="搜索收藏"
+          />
+        </div>
         <div class="category-tabs" role="tablist" aria-label="分类">
           <button
             v-for="category in categories"
@@ -129,7 +136,7 @@ onMounted(loadBookmarks);
 
           <div class="card-foot">
             <span class="mono">{{ formatHost(site.url) }}</span>
-            <span class="arrow" aria-hidden="true">↗</span>
+            <ArrowUpRight class="arrow" :size="15" :stroke-width="1.8" aria-hidden="true" />
           </div>
         </a>
       </TransitionGroup>
@@ -154,8 +161,22 @@ onMounted(loadBookmarks);
   margin-bottom: 22px;
 }
 
-.search-input {
+.search-field {
+  position: relative;
   width: min(280px, 100%);
+}
+
+.search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.search-input {
+  padding-left: 38px !important;
   border-radius: 999px;
 }
 

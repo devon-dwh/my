@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { Lock, LogOut, Pencil, Plus, Trash2, X } from "@lucide/vue";
 import { computed, onMounted, ref } from "vue";
+import { toast } from "vue-sonner";
 import { onSpotlightMove } from "../composables/useSpotlight";
 import { bookmarkService, type Website } from "../services/bookmarkService";
 
@@ -8,7 +10,6 @@ const password = ref("");
 const websites = ref<Website[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
-const notice = ref<string | null>(null);
 const showAddForm = ref(false);
 const editingWebsite = ref<Website | null>(null);
 
@@ -91,24 +92,23 @@ const submitForm = async () => {
   try {
     new URL(formData.value.url);
   } catch {
-    error.value = "无效 URL";
+    toast.error("无效 URL");
     return;
   }
   loading.value = true;
-  error.value = null;
   try {
     const result = editingWebsite.value
       ? await bookmarkService.updateBookmark(editingWebsite.value.id, formData.value)
       : await bookmarkService.addBookmark(formData.value);
     if (result.success) {
-      notice.value = editingWebsite.value ? "已更新" : "已添加";
+      toast.success(editingWebsite.value ? "收藏已更新" : "收藏已添加");
       await loadWebsites();
       resetForm();
     } else {
-      error.value = result.error || "保存失败";
+      toast.error(result.error || "保存失败");
     }
   } catch {
-    error.value = "保存失败";
+    toast.error("保存失败");
   } finally {
     loading.value = false;
   }
@@ -120,13 +120,13 @@ const deleteWebsite = async (website: Website) => {
   try {
     const result = await bookmarkService.deleteBookmark(website.id);
     if (result.success) {
-      notice.value = "已删除";
+      toast.success("收藏已删除");
       await loadWebsites();
     } else {
-      error.value = result.error || "删除失败";
+      toast.error(result.error || "删除失败");
     }
   } catch {
-    error.value = "删除失败";
+    toast.error("删除失败");
   } finally {
     loading.value = false;
   }
@@ -155,7 +155,10 @@ onMounted(() => {
     <div class="container">
       <section v-if="!isAuthenticated" class="auth-gate">
         <form class="auth-card surface" @submit.prevent="authenticate">
-          <h1>后台</h1>
+          <div class="auth-title">
+            <Lock :size="18" :stroke-width="1.8" />
+            <h1>后台</h1>
+          </div>
           <label class="field">
             <span class="field-label">密码</span>
             <input v-model="password" type="password" autocomplete="current-password" placeholder="输入访问密码" :disabled="loading" />
@@ -174,15 +177,16 @@ onMounted(() => {
             <span class="page-meta tabular">{{ websites.length }}</span>
           </div>
           <div class="page-actions">
-            <button class="btn" type="button" @click="showAdd">添加</button>
-            <button class="btn btn-ghost btn-sm" type="button" @click="logout">退出</button>
+            <button class="btn" type="button" @click="showAdd">
+              <Plus :size="15" :stroke-width="2" />
+              <span>添加</span>
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="logout">
+              <LogOut :size="14" :stroke-width="1.8" />
+              <span>退出</span>
+            </button>
           </div>
         </header>
-
-        <div v-if="notice" class="alert alert-success" role="status">
-          <span>{{ notice }}</span>
-          <button class="alert-dismiss" type="button" @click="notice = null">关闭</button>
-        </div>
 
         <div v-if="error" class="alert" role="alert">
           <span>{{ error }}</span>
@@ -213,8 +217,13 @@ onMounted(() => {
             </div>
 
             <div class="row-actions">
-              <button class="btn btn-secondary btn-sm" type="button" @click="showEdit(website)">编辑</button>
-              <button class="btn btn-danger btn-sm" type="button" @click="deleteWebsite(website)">删除</button>
+              <button class="btn btn-secondary btn-sm" type="button" aria-label="编辑" @click="showEdit(website)">
+                <Pencil :size="13" :stroke-width="1.8" />
+                <span>编辑</span>
+              </button>
+              <button class="btn btn-danger btn-sm" type="button" aria-label="删除" @click="deleteWebsite(website)">
+                <Trash2 :size="13" :stroke-width="1.8" />
+              </button>
             </div>
           </article>
         </section>
@@ -230,7 +239,9 @@ onMounted(() => {
         <form class="modal-card" role="dialog" aria-modal="true" @click.stop @submit.prevent="submitForm">
           <div class="modal-head">
             <h2>{{ editingWebsite ? "编辑收藏" : "添加收藏" }}</h2>
-            <button class="btn btn-ghost btn-sm" type="button" @click="resetForm">关闭</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="resetForm">
+              <X :size="16" :stroke-width="1.8" />
+            </button>
           </div>
 
           <div class="modal-body">
@@ -283,6 +294,13 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.auth-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+
 .admin-grid {
   display: grid;
   gap: 12px;

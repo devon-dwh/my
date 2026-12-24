@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { Menu, Moon, Search, Sun, X } from "@lucide/vue";
+import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { useTheme } from "../composables/useTheme";
 
@@ -10,6 +11,12 @@ const emit = defineEmits<{ "open-palette": [] }>();
 const route = useRoute();
 const { theme, toggleTheme } = useTheme();
 const mobileOpen = ref(false);
+const navRef = ref<HTMLElement | null>(null);
+const indicatorStyle = ref<{ transform: string; width: string; opacity: string }>({
+  transform: "translateX(0px)",
+  width: "0px",
+  opacity: "0",
+});
 
 const navItems = [
   { label: "首页", to: "/" },
@@ -21,6 +28,22 @@ const navItems = [
   { label: "留言", to: "/messages" },
   { label: "后台", to: "/admin" },
 ];
+
+const updateIndicator = async () => {
+  await nextTick();
+  const nav = navRef.value;
+  if (!nav) return;
+  const activeEl = nav.querySelector<HTMLElement>(".nav-link.active");
+  if (!activeEl) {
+    indicatorStyle.value = { transform: "translateX(0px)", width: "0px", opacity: "0" };
+    return;
+  }
+  indicatorStyle.value = {
+    transform: `translateX(${activeEl.offsetLeft}px)`,
+    width: `${activeEl.offsetWidth}px`,
+    opacity: "1",
+  };
+};
 
 const closeMobile = () => {
   mobileOpen.value = false;
@@ -36,12 +59,22 @@ const onKeydown = (event: KeyboardEvent) => {
   if (event.key === "Escape") closeMobile();
 };
 
-onMounted(() => window.addEventListener("keydown", onKeydown));
+onMounted(() => {
+  window.addEventListener("keydown", onKeydown);
+  window.addEventListener("resize", updateIndicator);
+  updateIndicator();
+});
+
 onUnmounted(() => {
   window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("resize", updateIndicator);
   document.body.style.overflow = "";
 });
-watch(() => route.fullPath, closeMobile);
+
+watch(() => route.fullPath, () => {
+  closeMobile();
+  updateIndicator();
+});
 </script>
 
 <template>
@@ -49,10 +82,11 @@ watch(() => route.fullPath, closeMobile);
     <div class="container header-inner">
       <RouterLink class="brand" to="/" aria-label="Devon">
         <span class="brand-dot" aria-hidden="true" />
-        <span class="brand-name">Devon</span>
+        <span class="brand-name art-script">Devon</span>
       </RouterLink>
 
-      <nav class="nav-pill" aria-label="主导航">
+      <nav ref="navRef" class="nav-pill" aria-label="主导航">
+        <span class="nav-slider" :style="indicatorStyle" aria-hidden="true" />
         <RouterLink
           v-for="item in navItems"
           :key="item.to"
@@ -71,10 +105,7 @@ watch(() => route.fullPath, closeMobile);
           aria-label="命令面板"
           @click="emit('open-palette')"
         >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-            <path d="M13.5 13.5L17 17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-          </svg>
+          <Search :size="14" :stroke-width="1.8" />
           <kbd class="mono">⌘K</kbd>
         </button>
 
@@ -84,13 +115,8 @@ watch(() => route.fullPath, closeMobile);
           :aria-label="theme === 'dark' ? '切换到白昼' : '切换到夜间'"
           @click="toggleTheme($event)"
         >
-          <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7" />
-            <path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-          </svg>
-          <svg v-else viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20.354 15.354A9 9 0 0 1 8.646 3.646 9.003 9.003 0 0 0 12 21a9.003 9.003 0 0 0 8.354-5.646Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
-          </svg>
+          <Sun v-if="theme === 'dark'" :size="16" :stroke-width="1.8" />
+          <Moon v-else :size="16" :stroke-width="1.8" />
         </button>
 
         <button
@@ -101,12 +127,8 @@ watch(() => route.fullPath, closeMobile);
           aria-label="菜单"
           @click="toggleMobile"
         >
-          <svg v-if="!mobileOpen" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M3.5 6.5h13M3.5 13.5h13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
-          <svg v-else viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
+          <X v-if="mobileOpen" :size="16" :stroke-width="1.8" />
+          <Menu v-else :size="16" :stroke-width="1.8" />
         </button>
       </div>
     </div>
@@ -149,27 +171,32 @@ watch(() => route.fullPath, closeMobile);
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
 .brand-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background-color: var(--led);
   box-shadow: 0 0 0 3px var(--success-bg);
 }
 
 .brand-name {
-  font-family: var(--font-display);
-  font-size: 1.02rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: 1.85rem;
+  line-height: 1;
   color: var(--ink);
+  transform: translateY(2px);
+  transition: color var(--t-fast);
+}
+
+.brand:hover .brand-name {
+  color: var(--accent);
 }
 
 .nav-pill {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -179,7 +206,20 @@ watch(() => route.fullPath, closeMobile);
   background-color: var(--bg-elevated);
 }
 
+.nav-slider {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 30px;
+  border-radius: 999px;
+  background-color: var(--ink);
+  pointer-events: none;
+  transition: transform 340ms var(--ease-out), width 340ms var(--ease-out), opacity 180ms ease;
+}
+
 .nav-link {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   height: 30px;
@@ -188,7 +228,7 @@ watch(() => route.fullPath, closeMobile);
   color: var(--ink-muted);
   font-size: 0.83rem;
   font-weight: 500;
-  transition: color var(--t-fast), background-color var(--t-fast);
+  transition: color var(--t-fast);
 }
 
 .nav-link:hover {
@@ -196,7 +236,6 @@ watch(() => route.fullPath, closeMobile);
 }
 
 .nav-link.active {
-  background-color: var(--ink);
   color: var(--bg);
   font-weight: 600;
 }
@@ -228,12 +267,7 @@ watch(() => route.fullPath, closeMobile);
 
 .util-pill:active,
 .theme-btn:active {
-  transform: scale(0.94);
-}
-
-.util-pill svg {
-  width: 14px;
-  height: 14px;
+  transform: scale(0.92);
 }
 
 .theme-btn {
@@ -252,11 +286,6 @@ watch(() => route.fullPath, closeMobile);
   border-color: var(--border-strong);
   color: var(--ink);
   background-color: var(--bg-subtle);
-}
-
-.theme-btn svg {
-  width: 16px;
-  height: 16px;
 }
 
 .mobile-btn {

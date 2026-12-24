@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { PenLine, RefreshCw, Send, X } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { toast } from "vue-sonner";
 import TurnstileWidget from "../components/TurnstileWidget.vue";
 import { onSpotlightMove } from "../composables/useSpotlight";
 import { messageService, type Message, type MessageInput } from "../services/bookmarkService";
@@ -9,7 +11,6 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 const submitting = ref(false);
 const composeOpen = ref(false);
-const toastVisible = ref(false);
 const turnstileRef = ref<InstanceType<typeof TurnstileWidget> | null>(null);
 const nameInputRef = ref<HTMLInputElement | null>(null);
 const turnstileToken = ref("");
@@ -56,7 +57,6 @@ const loadMessages = async () => {
 const submitMessage = async () => {
   if (!isFormValid.value || submitting.value) return;
   submitting.value = true;
-  error.value = null;
   try {
     const result = await messageService.addMessage({
       name: form.value.name.trim(),
@@ -68,16 +68,15 @@ const submitMessage = async () => {
       turnstileToken.value = "";
       turnstileRef.value?.reset();
       composeOpen.value = false;
+      toast.success("留言已发布");
       await loadMessages();
-      toastVisible.value = true;
-      window.setTimeout(() => (toastVisible.value = false), 2400);
     } else {
-      error.value = result.error || "发送失败";
+      toast.error(result.error || "发送失败");
       turnstileToken.value = "";
       turnstileRef.value?.reset();
     }
   } catch {
-    error.value = "发送失败";
+    toast.error("发送失败");
     turnstileToken.value = "";
     turnstileRef.value?.reset();
   } finally {
@@ -128,10 +127,13 @@ onUnmounted(() => {
 
         <div class="page-actions">
           <button class="btn" type="button" @click="composeOpen ? closeCompose() : openCompose()">
-            {{ composeOpen ? "收起" : "写一条" }}
+            <X v-if="composeOpen" :size="15" :stroke-width="1.9" />
+            <PenLine v-else :size="15" :stroke-width="1.9" />
+            <span>{{ composeOpen ? "收起" : "写一条" }}</span>
           </button>
           <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="loadMessages">
-            {{ loading ? "同步中…" : "刷新" }}
+            <RefreshCw :size="14" :stroke-width="1.8" :class="{ spin: loading }" />
+            <span>刷新</span>
           </button>
         </div>
       </header>
@@ -164,7 +166,8 @@ onUnmounted(() => {
             <div class="compose-btns">
               <button class="btn btn-ghost" type="button" @click="closeCompose">取消</button>
               <button class="btn" type="submit" :disabled="!isFormValid || submitting">
-                {{ submitting ? "发送中…" : "发布" }}
+                <Send :size="14" :stroke-width="1.9" />
+                <span>{{ submitting ? "发送中…" : "发布" }}</span>
               </button>
             </div>
           </div>
@@ -203,12 +206,14 @@ onUnmounted(() => {
         <button class="btn btn-secondary btn-sm" type="button" @click="openCompose">写第一条</button>
       </div>
     </div>
-
-    <div :class="['toast', { visible: toastVisible }]" role="status">已发布</div>
   </div>
 </template>
 
 <style scoped>
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
 .compose-panel {
   display: grid;
   gap: 16px;
@@ -340,28 +345,6 @@ onUnmounted(() => {
 .note-pop-leave-to {
   opacity: 0;
   transform: translateY(10px) scale(0.98);
-}
-
-.toast {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 1500;
-  padding: 10px 18px;
-  border-radius: 999px;
-  background-color: var(--ink);
-  color: var(--bg);
-  font-size: 0.84rem;
-  font-weight: 600;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(8px);
-  transition: opacity var(--t-base), transform var(--t-base);
-}
-
-.toast.visible {
-  opacity: 1;
-  transform: translateY(0);
 }
 
 @media (max-width: 960px) {

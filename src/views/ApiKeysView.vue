@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { Check, Copy, Eye, EyeOff, Lock, LogOut, Pencil, Plus, RefreshCw, Search, Trash2, X } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { toast } from "vue-sonner";
 import ServiceLogo from "../components/ServiceLogo.vue";
 import { onSpotlightMove } from "../composables/useSpotlight";
 import apiKeyService, { type ApiKey, type ApiKeyInput } from "../services/apiKeyService";
@@ -20,12 +22,12 @@ const loading = ref(false);
 const refreshing = ref(false);
 const error = ref<string | null>(null);
 const formError = ref<string | null>(null);
-const notice = ref<string | null>(null);
 const showAddForm = ref(false);
 const editingKey = ref<ApiKey | null>(null);
 const revealedKeys = ref(new Set<number>());
 const balanceLoading = ref(new Set<number>());
 const balanceErrors = ref<Record<number, string>>({});
+const copiedId = ref<number | null>(null);
 const search = ref("");
 
 const emptyForm = (): ApiKeyInput => ({
@@ -196,7 +198,7 @@ const submitForm = async () => {
       ? await apiKeyService.updateApiKey(editingKey.value.id, payload)
       : await apiKeyService.addApiKey(payload);
     if (result.success) {
-      notice.value = editingKey.value ? "已更新" : "已添加";
+      toast.success(editingKey.value ? "密钥已更新" : "密钥已添加");
       resetForm();
       await loadApiKeys();
     } else {
@@ -221,7 +223,7 @@ const refreshBalance = async (key: ApiKey) => {
         currency: result.data.currency,
         balanceUpdatedAt: result.data.balanceUpdatedAt,
       });
-      notice.value = `${key.website} 余额已同步`;
+      toast.success(`${key.website} 余额已同步`);
     } else {
       balanceErrors.value[key.id] = result.error || "同步失败";
     }
@@ -236,9 +238,9 @@ const deleteKey = async (key: ApiKey) => {
   if (result.success) {
     apiKeys.value = apiKeys.value.filter((item) => item.id !== key.id);
     revealedKeys.value.delete(key.id);
-    notice.value = "已删除";
+    toast.success("密钥已删除");
   } else {
-    error.value = result.error || "删除失败";
+    toast.error(result.error || "删除失败");
   }
 };
 
@@ -247,12 +249,16 @@ const toggleReveal = (id: number) => {
   else revealedKeys.value.add(id);
 };
 
-const copyKey = async (value: string) => {
+const copyKey = async (id: number, value: string) => {
   try {
     await navigator.clipboard.writeText(value);
-    notice.value = "已复制";
+    copiedId.value = id;
+    toast.success("密钥已复制");
+    window.setTimeout(() => {
+      if (copiedId.value === id) copiedId.value = null;
+    }, 1800);
   } catch {
-    error.value = "复制失败";
+    toast.error("复制失败");
   }
 };
 
@@ -293,7 +299,10 @@ onMounted(() => {
     <div class="container">
       <section v-if="!isAuthenticated" class="auth-gate">
         <form class="auth-card surface" @submit.prevent="authenticate">
-          <h1>密钥</h1>
+          <div class="auth-title">
+            <Lock :size="18" :stroke-width="1.8" />
+            <h1>密钥</h1>
+          </div>
           <label class="field">
             <span class="field-label">密码</span>
             <input
@@ -318,11 +327,18 @@ onMounted(() => {
             <span class="page-meta tabular">{{ apiKeys.length }}</span>
           </div>
           <div class="page-actions">
-            <button class="btn" type="button" @click="showAdd">添加</button>
-            <button class="btn btn-secondary btn-sm" type="button" :disabled="refreshing" @click="refreshData">
-              {{ refreshing ? "刷新中…" : "刷新" }}
+            <button class="btn" type="button" @click="showAdd">
+              <Plus :size="15" :stroke-width="2" />
+              <span>添加</span>
             </button>
-            <button class="btn btn-ghost btn-sm" type="button" @click="logout">退出</button>
+            <button class="btn btn-secondary btn-sm" type="button" :disabled="refreshing" @click="refreshData">
+              <RefreshCw :size="14" :stroke-width="1.8" :class="{ spin: refreshing }" />
+              <span>刷新</span>
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="logout">
+              <LogOut :size="14" :stroke-width="1.8" />
+              <span>退出</span>
+            </button>
           </div>
         </header>
 
@@ -349,12 +365,10 @@ onMounted(() => {
 
         <div class="toolbar">
           <span class="toolbar-count mono tabular">{{ filteredKeys.length }} / {{ apiKeys.length }}</span>
-          <input v-model="search" class="toolbar-search" type="search" placeholder="搜索…" aria-label="搜索" />
-        </div>
-
-        <div v-if="notice" class="alert alert-success" role="status">
-          <span>{{ notice }}</span>
-          <button class="alert-dismiss" type="button" @click="notice = null">关闭</button>
+          <div class="search-field">
+            <Search class="search-icon" :size="15" :stroke-width="1.8" />
+            <input v-model="search" class="toolbar-search" type="search" placeholder="搜索…" aria-label="搜索" />
+          </div>
         </div>
 
         <div v-if="error" class="alert" role="alert">
@@ -399,7 +413,8 @@ onMounted(() => {
                 :disabled="balanceLoading.has(key.id)"
                 @click="refreshBalance(key)"
               >
-                {{ balanceLoading.has(key.id) ? "同步中…" : "同步" }}
+                <RefreshCw :size="13" :stroke-width="1.8" :class="{ spin: balanceLoading.has(key.id) }" />
+                <span>同步</span>
               </button>
             </div>
 
@@ -408,10 +423,14 @@ onMounted(() => {
             <div class="key-secret">
               <code class="mono">{{ revealedKeys.has(key.id) ? key.apiKey : apiKeyService.maskApiKey(key.apiKey) }}</code>
               <div class="secret-actions">
-                <button type="button" @click="toggleReveal(key.id)">
-                  {{ revealedKeys.has(key.id) ? "隐藏" : "显示" }}
+                <button type="button" :aria-label="revealedKeys.has(key.id) ? '隐藏' : '显示'" @click="toggleReveal(key.id)">
+                  <EyeOff v-if="revealedKeys.has(key.id)" :size="14" :stroke-width="1.8" />
+                  <Eye v-else :size="14" :stroke-width="1.8" />
                 </button>
-                <button type="button" @click="copyKey(key.apiKey)">复制</button>
+                <button type="button" aria-label="复制" @click="copyKey(key.id, key.apiKey)">
+                  <Check v-if="copiedId === key.id" :size="14" :stroke-width="2" />
+                  <Copy v-else :size="14" :stroke-width="1.8" />
+                </button>
               </div>
             </div>
 
@@ -431,8 +450,12 @@ onMounted(() => {
             <footer class="key-foot">
               <span class="mono key-id">#{{ String(key.id).padStart(3, "0") }}</span>
               <div class="key-foot-actions">
-                <button class="btn btn-ghost btn-sm" type="button" @click="showEdit(key)">编辑</button>
-                <button class="btn btn-danger btn-sm" type="button" @click="deleteKey(key)">删除</button>
+                <button class="btn btn-ghost btn-sm" type="button" aria-label="编辑" @click="showEdit(key)">
+                  <Pencil :size="13" :stroke-width="1.8" />
+                </button>
+                <button class="btn btn-danger btn-sm" type="button" aria-label="删除" @click="deleteKey(key)">
+                  <Trash2 :size="13" :stroke-width="1.8" />
+                </button>
               </div>
             </footer>
           </article>
@@ -449,7 +472,9 @@ onMounted(() => {
         <form class="modal-card" role="dialog" aria-modal="true" aria-labelledby="key-form-title" @click.stop @submit.prevent="submitForm">
           <div class="modal-head">
             <h2 id="key-form-title">{{ editingKey ? "编辑密钥" : "添加密钥" }}</h2>
-            <button class="btn btn-ghost btn-sm" type="button" @click="resetForm">关闭</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="resetForm">
+              <X :size="16" :stroke-width="1.8" />
+            </button>
           </div>
 
           <div class="modal-body">
@@ -527,6 +552,17 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+.auth-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+
 .key-summary {
   grid-template-columns: 1fr 1fr 2fr;
 }
@@ -560,8 +596,22 @@ onMounted(() => {
   font-size: 0.78rem;
 }
 
-.toolbar-search {
+.search-field {
+  position: relative;
   width: min(260px, 100%);
+}
+
+.search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.toolbar-search {
+  padding-left: 38px !important;
   border-radius: 999px;
 }
 
@@ -670,18 +720,23 @@ onMounted(() => {
 .secret-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .secret-actions button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-xs);
   color: var(--ink-secondary);
-  font-size: 0.76rem;
-  font-weight: 600;
+  transition: color var(--t-fast), background-color var(--t-fast);
 }
 
 .secret-actions button:hover {
   color: var(--accent);
+  background-color: var(--bg-elevated);
 }
 
 .key-meta-row {
