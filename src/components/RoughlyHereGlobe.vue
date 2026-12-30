@@ -24,11 +24,17 @@ interface LocationEstimate {
   uncertaintyKm: number;
 }
 
+interface VisitorGeoPoint {
+  name: string;
+  value: [number, number, number];
+}
+
 const props = withDefaults(
   defineProps<{
     measurements?: ProbeMeasurement[];
     estimate?: LocationEstimate | null;
     gpsCoord?: { lat: number; lon: number; errorKm: number } | null;
+    visitorArcs?: VisitorGeoPoint[];
     compact?: boolean;
     autoRotate?: boolean;
   }>(),
@@ -36,6 +42,7 @@ const props = withDefaults(
     measurements: () => [],
     estimate: null,
     gpsCoord: null,
+    visitorArcs: () => [],
     compact: false,
     autoRotate: true,
   },
@@ -238,6 +245,49 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+const meteorVert = /* glsl */ `
+attribute float aU;
+attribute float aPhase;
+attribute float aSpeed;
+varying float vU;
+varying float vPhase;
+varying float vSpeed;
+void main() {
+  vU = aU;
+  vPhase = aPhase;
+  vSpeed = aSpeed;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const meteorFrag = /* glsl */ `
+uniform float uTime;
+uniform vec3 uTrailColor;
+uniform vec3 uHeadColor;
+uniform float uAnimate;
+varying float vU;
+varying float vPhase;
+varying float vSpeed;
+void main() {
+  float baseTrack = 0.14;
+  float meteor = 0.0;
+  float core = 0.0;
+  if (uAnimate > 0.5) {
+    // Meteor sweeps from visitor (0.0) to home hub (1.0) with brief quiet gap
+    float cycle = fract(uTime * vSpeed + vPhase);
+    float head = cycle * 1.45 - 0.15;
+    float d = head - vU;
+    if (d > 0.0 && d < 0.28) {
+      float t = 1.0 - d / 0.28;
+      meteor = t * t * t;
+      core = pow(t, 7.0);
+    }
+  }
+  vec3 col = mix(uTrailColor, uHeadColor, clamp(meteor * 0.85, 0.0, 1.0)) + vec3(1.0) * core * 0.7;
+  float alpha = clamp(baseTrack + meteor * 0.88, 0.0, 1.0);
+  gl_FragColor = vec4(col, alpha);
+  #include <colorspace_fragment>
+}`;
+
 interface CableRecord {
   id: string;
   lines: number[][];
@@ -378,6 +428,9 @@ let disposed = false;
 let cableMat: THREE.ShaderMaterial | null = null;
 let oceanMat: THREE.ShaderMaterial | null = null;
 let routeMat: THREE.ShaderMaterial | null = null;
+let meteorMat: THREE.ShaderMaterial | null = null;
+let meteorLines: THREE.LineSegments | null = null;
+let visitorDots: THREE.Points | null = null;
 let anchorPoints: THREE.Points | null = null;
 let routeLines: THREE.LineSegments | null = null;
 let estimateGroup: THREE.Group | null = null;
@@ -400,6 +453,122 @@ function disposeObject(obj: THREE.Object3D | null) {
       mesh.material?.dispose?.();
     }
   });
+}
+
+// Home hub coordinates (Shenzhen / Guangdong) & fallback showcase origins if D1 analytics are empty
+const HUB_LAT = 22.54;
+const HUB_LON = 114.06;
+const FALLBACK_VISITOR_POINTS: VisitorGeoPoint[] = [
+  { name: "Tokyo", value: [139.69, 35.68, 8] },
+  { name: "Singapore", value: [103.82, 1.35, 6] },
+  { name: "Los Angeles", value: [-118.24, 34.05, 5] },
+  { name: "Frankfurt", value: [8.68, 50.11, 4] },
+  { name: "Shanghai", value: [121.47, 31.23, 9] },
+  { name: "Sydney", value: [151.21, -33.87, 3] },
+];
+
+function updateVisitorMeteorArcs() {
+  if (!scene || !meteorMat) return;
+  if (meteorLines) {
+    scene.remove(meteorLines);
+    meteorLines.geometry.dispose();
+    meteorLines = null;
+  }
+  if (visitorDots) {
+    scene.remove(visitorDots);
+    visitorDots.geometry.dispose();
+    (visitorDots.material as THREE.Material).dispose();
+    visitorDots = null;
+  }
+
+  const rawPoints = props.visitorArcs.length ? props.visitorArcs : props.compact ? FALLBACK_VISITOR_POINTS : [];
+  if (!rawPoints.length) return;
+
+  const hubVec = latLonToVec3(HUB_LAT, HUB_LON, 1);
+  const srcVec = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  const q = new THREE.Vector3();
+
+  const pos: number[] = [];
+  const aU: number[] = [];
+  const aPhase: number[] = [];
+  const aSpeed: number[] = [];
+  const dotPos: number[] = [];
+
+  // Hub dot
+  dotPos.push(hubVec.x * 1.012, hubVec.y * 1.012, hubVec.z * 1.012);
+
+  const selected = rawPoints.slice(0, 12);
+  selected.forEach((pt, idx) => {
+    const [lon, lat] = pt.value;
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+    latLonToVec3(lat, lon, 1, srcVec);
+    const angle = srcVec.angleTo(hubVec);
+    if (angle < 0.03) return;
+
+    dotPos.push(srcVec.x * 1.012, srcVec.y * 1.012, srcVec.z * 1.012);
+
+    const steps = Math.max(14, Math.min(36, Math.ceil(angle / (3.2 * DEG))));
+    const sinA = Math.sin(angle);
+    const liftMax = Math.min(0.22, 0.045 + (angle / Math.PI) * 0.18);
+    const phase = (idx * 0.273) % 1;
+    const speed = 0.2 + (idx % 4) * 0.055;
+
+    for (let s = 0; s < steps; s += 1) {
+      const t0 = s / steps;
+      const t1 = (s + 1) / steps;
+      const r0 = GLOBE_RADIUS * (1.008 + Math.sin(t0 * Math.PI) * liftMax);
+      const r1 = GLOBE_RADIUS * (1.008 + Math.sin(t1 * Math.PI) * liftMax);
+
+      if (sinA > 1e-5) {
+        const w0a = Math.sin((1 - t0) * angle) / sinA;
+        const w0b = Math.sin(t0 * angle) / sinA;
+        const w1a = Math.sin((1 - t1) * angle) / sinA;
+        const w1b = Math.sin(t1 * angle) / sinA;
+        p.set(w0a * srcVec.x + w0b * hubVec.x, w0a * srcVec.y + w0b * hubVec.y, w0a * srcVec.z + w0b * hubVec.z)
+          .normalize()
+          .multiplyScalar(r0);
+        q.set(w1a * srcVec.x + w1b * hubVec.x, w1a * srcVec.y + w1b * hubVec.y, w1a * srcVec.z + w1b * hubVec.z)
+          .normalize()
+          .multiplyScalar(r1);
+      } else {
+        p.copy(srcVec).lerp(hubVec, t0).normalize().multiplyScalar(r0);
+        q.copy(srcVec).lerp(hubVec, t1).normalize().multiplyScalar(r1);
+      }
+
+      pos.push(p.x, p.y, p.z, q.x, q.y, q.z);
+      aU.push(t0, t1);
+      aPhase.push(phase, phase);
+      aSpeed.push(speed, speed);
+    }
+  });
+
+  if (pos.length) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("aU", new THREE.Float32BufferAttribute(aU, 1));
+    geo.setAttribute("aPhase", new THREE.Float32BufferAttribute(aPhase, 1));
+    geo.setAttribute("aSpeed", new THREE.Float32BufferAttribute(aSpeed, 1));
+    meteorLines = new THREE.LineSegments(geo, meteorMat);
+    meteorLines.renderOrder = 4;
+    scene.add(meteorLines);
+  }
+
+  if (dotPos.length) {
+    const dGeo = new THREE.BufferGeometry();
+    dGeo.setAttribute("position", new THREE.Float32BufferAttribute(dotPos, 3));
+    const dMat = new THREE.PointsMaterial({
+      size: props.compact ? 0.042 : 0.036,
+      color: "#5eead4",
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    visitorDots = new THREE.Points(dGeo, dMat);
+    visitorDots.renderOrder = 5;
+    scene.add(visitorDots);
+  }
 }
 
 function updateAnchorDots() {
@@ -813,9 +982,25 @@ onMounted(() => {
     depthWrite: false,
   });
 
+  // Visitor meteor arcs shader material
+  meteorMat = new THREE.ShaderMaterial({
+    vertexShader: meteorVert,
+    fragmentShader: meteorFrag,
+    uniforms: {
+      uTime: { value: 0 },
+      uTrailColor: { value: new THREE.Color("#6c88ff") },
+      uHeadColor: { value: new THREE.Color("#5eead4") },
+      uAnimate: { value: reduceMotion ? 0 : 1 },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
   updateAnchorDots();
   updateEstimateVisuals();
   updateGpsPin();
+  updateVisitorMeteorArcs();
 
   // Resize handling
   const updateSize = () => {
@@ -885,6 +1070,10 @@ onMounted(() => {
       routeMat.uniforms.uReveal.value = Math.min(1, (tSec - routeRevealStart) / 1.8);
     }
 
+    if (meteorMat) {
+      meteorMat.uniforms.uTime.value = tSec;
+    }
+
     if (sonarRing && !reduceMotion) {
       const pulse = (tSec * 0.55) % 1;
       const mat = sonarRing.material as THREE.LineBasicMaterial;
@@ -937,6 +1126,14 @@ watch(
   { deep: true },
 );
 
+watch(
+  () => props.visitorArcs,
+  () => {
+    updateVisitorMeteorArcs();
+  },
+  { deep: true },
+);
+
 onUnmounted(() => {
   disposed = true;
   cancelAnimationFrame(rafId);
@@ -978,6 +1175,9 @@ onUnmounted(() => {
   oceanMat = null;
   cableMat = null;
   routeMat = null;
+  meteorMat = null;
+  meteorLines = null;
+  visitorDots = null;
 });
 </script>
 

@@ -4,8 +4,10 @@ import { RouterView, useRoute } from "vue-router";
 import { Toaster } from "vue-sonner";
 import "vue-sonner/style.css";
 import CommandPalette from "./components/CommandPalette.vue";
+import MagneticFieldBg from "./components/MagneticFieldBg.vue";
 import Navbar from "./components/Navbar.vue";
 import SiteFooter from "./components/SiteFooter.vue";
+import { playPaletteOpen } from "./composables/useSound";
 import { useTheme } from "./composables/useTheme";
 import { statisticsService } from "./services/statisticsService";
 
@@ -13,9 +15,15 @@ const route = useRoute();
 const { theme } = useTheme();
 const paletteOpen = ref(false);
 
+const openPalette = () => {
+  if (!paletteOpen.value) playPaletteOpen();
+  paletteOpen.value = true;
+};
+
 const onKeydown = (event: KeyboardEvent) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
+    if (!paletteOpen.value) playPaletteOpen();
     paletteOpen.value = !paletteOpen.value;
   }
 };
@@ -34,9 +42,9 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell">
-    <div class="bg-dots" aria-hidden="true" />
+    <MagneticFieldBg :paused="route.name === 'locate'" />
 
-    <Navbar @open-palette="paletteOpen = true" />
+    <Navbar @open-palette="openPalette" />
 
     <main class="app-main">
       <RouterView v-slot="{ Component }">
@@ -59,19 +67,6 @@ onUnmounted(() => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-}
-
-.bg-dots {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image:
-    radial-gradient(var(--dot-color) 1px, transparent 1px),
-    var(--bg-stage);
-  background-size: 26px 26px, 100% 100%;
-  transform: translateZ(0);
-  contain: strict;
 }
 
 .app-main {

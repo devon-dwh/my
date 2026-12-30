@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { playThemeSwitch } from "./useSound";
 
 export type ThemeMode = "light" | "dark";
 
@@ -39,6 +40,7 @@ const applyTheme = (next: ThemeMode) => {
 export function useTheme() {
   const toggleTheme = (event?: MouseEvent) => {
     const next: ThemeMode = theme.value === "dark" ? "light" : "dark";
+    playThemeSwitch(next === "dark");
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;

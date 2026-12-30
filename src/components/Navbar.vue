@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Menu, Moon, Search, Sun, X } from "@lucide/vue";
+import { Menu, Moon, Search, Sun, Volume2, VolumeX, X } from "@lucide/vue";
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
+import { useSound } from "../composables/useSound";
 import { useTheme } from "../composables/useTheme";
 
 defineOptions({ name: "SiteNavbar" });
@@ -10,6 +11,7 @@ const emit = defineEmits<{ "open-palette": [] }>();
 
 const route = useRoute();
 const { theme, toggleTheme } = useTheme();
+const { soundEnabled, toggleSound, playTick } = useSound();
 const mobileOpen = ref(false);
 const navRef = ref<HTMLElement | null>(null);
 const indicatorStyle = ref<{ transform: string; width: string; opacity: string }>({
@@ -95,6 +97,7 @@ watch(() => route.fullPath, () => {
           class="nav-link"
           :class="{ active: route.path === item.to }"
           :to="item.to"
+          @click="playTick"
         >
           {{ item.label }}
         </RouterLink>
@@ -109,6 +112,17 @@ watch(() => route.fullPath, () => {
         >
           <Search :size="14" :stroke-width="1.8" />
           <kbd class="mono">⌘K</kbd>
+        </button>
+
+        <button
+          class="theme-btn"
+          type="button"
+          :aria-label="soundEnabled ? '关闭微音效' : '开启微音效'"
+          :title="soundEnabled ? '关闭微音效' : '开启微音效'"
+          @click="toggleSound"
+        >
+          <Volume2 v-if="soundEnabled" :size="15" :stroke-width="1.8" />
+          <VolumeX v-else :size="15" :stroke-width="1.8" />
         </button>
 
         <button

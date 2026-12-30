@@ -11,6 +11,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { toast } from "vue-sonner";
 import { onTiltLeave, onTiltMove } from "../composables/useSpotlight";
+import { playLike, playTick } from "../composables/useSound";
 import RoughlyHereGlobe from "../components/RoughlyHereGlobe.vue";
 import { bookmarkService, messageService, type Message, type Website } from "../services/bookmarkService";
 import { imageService, type GalleryImage } from "../services/imageService";
@@ -113,6 +114,7 @@ const handleLike = async () => {
   likeBusy.value = true;
   likedLocal.value = true;
   likes.value += 1;
+  playLike();
   burstLikeSparks();
   const res = await statisticsService.addLike();
   if (res.success && res.data) {
@@ -277,7 +279,7 @@ onUnmounted(() => {
     </section>
 
     <section class="container bento-section" aria-label="空间导航">
-      <div class="bento-grid">
+      <div class="bento-grid" @click="playTick">
         <!-- Row 1: 光速定位 (5) + 闪念笔记 (4) + 图片 (3) -->
         <RouterLink
           class="bento-tile span-5 tile-tall tile-globe spotlight-card tilt-card"
@@ -288,11 +290,15 @@ onUnmounted(() => {
           <div class="tile-live-head">
             <span class="mini-tag mono">
               <Compass :size="12" :stroke-width="2" />
-              <span>ROUGHLY HERE · 光纤测距</span>
+              <span>ROUGHLY HERE · 实时访客轨线</span>
             </span>
           </div>
           <div class="mini-globe-wrap" aria-hidden="true">
-            <RoughlyHereGlobe compact :auto-rotate="true" />
+            <RoughlyHereGlobe
+              compact
+              :auto-rotate="true"
+              :visitor-arcs="analytics?.geoPoints ?? []"
+            />
           </div>
           <div class="tile-foot">
             <div>
