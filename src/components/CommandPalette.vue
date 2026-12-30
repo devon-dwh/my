@@ -214,15 +214,16 @@ watch(filtered, () => {
 }
 
 .palette-search input {
-  border: 0;
-  padding: 4px 0;
-  min-height: 28px;
-  background: transparent;
-  box-shadow: none;
+  border: 0 !important;
+  padding: 4px 0 !important;
+  min-height: 28px !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 .palette-search input:focus {
-  box-shadow: none;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 .palette-search kbd {

@@ -440,31 +440,41 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background-color: var(--bg-elevated);
   color: var(--ink-muted);
-  min-width: 220px;
+  min-width: 240px;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+
+.search-box svg {
+  flex-shrink: 0;
 }
 
 .search-box input {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 6px 0;
-  min-height: 32px;
-  box-shadow: none;
-  outline: none;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  height: 100%;
+  font-size: 0.84rem;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 .search-box input:focus {
-  border: 0;
-  box-shadow: none;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 .search-box:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  color: var(--ink);
 }
 
 .notes-stream {
