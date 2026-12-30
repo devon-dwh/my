@@ -2,7 +2,7 @@ import { ref } from "vue";
 
 export type ThemeMode = "light" | "dark";
 
-const STORAGE_KEY = "devon-theme";
+const STORAGE_KEY = "devon-theme-session";
 
 const resolveInitialTheme = (): ThemeMode => {
   if (typeof document !== "undefined") {
@@ -10,8 +10,8 @@ const resolveInitialTheme = (): ThemeMode => {
     if (attr === "dark" || attr === "light") return attr;
   }
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === "dark" || saved === "light") return saved;
+    const saved = sessionStorage.getItem(STORAGE_KEY);
+    if (saved === "light") return "light";
   } catch {
     // ignore storage errors
   }
@@ -30,7 +30,7 @@ const applyTheme = (next: ThemeMode) => {
     if (meta) meta.setAttribute("content", next === "dark" ? "#08090b" : "#f7f7f8");
   }
   try {
-    localStorage.setItem(STORAGE_KEY, next);
+    sessionStorage.setItem(STORAGE_KEY, next);
   } catch {
     // ignore storage errors
   }

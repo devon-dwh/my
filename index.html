@@ -16,8 +16,9 @@
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem('devon-theme');
-        var theme = saved === 'dark' || saved === 'light' ? saved : 'dark';
+        localStorage.removeItem('devon-theme');
+        var saved = sessionStorage.getItem('devon-theme-session');
+        var theme = saved === 'light' ? 'light' : 'dark';
         document.documentElement.dataset.theme = theme;
         document.documentElement.classList.toggle('dark', theme === 'dark');
         document.documentElement.style.colorScheme = theme;
