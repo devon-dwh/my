@@ -2,6 +2,7 @@
 import {
   Activity,
   Bookmark,
+  Compass,
   ExternalLink,
   Home,
   Image as ImageIcon,
@@ -11,7 +12,9 @@ import {
   Moon,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Sun,
+  Wrench,
 } from "@lucide/vue";
 import { type Component, computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
@@ -38,6 +41,9 @@ interface CommandItem {
 
 const commands = computed<CommandItem[]>(() => [
   { id: "home", label: "首页", hint: "/", group: "页面", icon: Home, action: () => router.push("/") },
+  { id: "locate", label: "光速定位 (Roughly Here)", hint: "/locate", group: "实验", icon: Compass, action: () => router.push("/locate") },
+  { id: "notes", label: "闪念笔记", hint: "/notes", group: "空间", icon: Sparkles, action: () => router.push("/notes") },
+  { id: "tools", label: "开发者工具箱", hint: "/tools", group: "效率", icon: Wrench, action: () => router.push("/tools") },
   { id: "image", label: "图片", hint: "/image", group: "空间", icon: ImageIcon, action: () => router.push("/image") },
   { id: "bookmarks", label: "收藏", hint: "/bookmarks", group: "空间", icon: Bookmark, action: () => router.push("/bookmarks") },
   { id: "links", label: "短链", hint: "/links", group: "空间", icon: Link2, action: () => router.push("/links") },

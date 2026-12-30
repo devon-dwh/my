@@ -20,10 +20,12 @@ const indicatorStyle = ref<{ transform: string; width: string; opacity: string }
 
 const navItems = [
   { label: "首页", to: "/" },
+  { label: "定位", to: "/locate" },
+  { label: "闪念", to: "/notes" },
   { label: "图片", to: "/image" },
   { label: "收藏", to: "/bookmarks" },
+  { label: "工具", to: "/tools" },
   { label: "短链", to: "/links" },
-  { label: "密钥", to: "/apikeys" },
   { label: "访问", to: "/visits" },
   { label: "留言", to: "/messages" },
   { label: "后台", to: "/admin" },
@@ -157,7 +159,10 @@ watch(() => route.fullPath, () => {
   z-index: 1000;
   background-color: var(--header-bg);
   border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transform: translateZ(0);
+  contain: layout style;
 }
 
 .header-inner {

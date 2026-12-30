@@ -108,7 +108,6 @@
 
 html {
   font-size: 16px;
-  scroll-behavior: smooth;
   scrollbar-gutter: stable;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -117,13 +116,11 @@ html {
 body {
   min-height: 100vh;
   background-color: var(--bg);
-  background-image: var(--bg-stage);
-  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 0.94rem;
   line-height: 1.6;
-  text-rendering: optimizeLegibility;
+  text-rendering: optimizeSpeed;
   overflow-x: clip;
   caret-color: var(--accent);
 }
@@ -259,26 +256,8 @@ pre,
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
+  contain: layout style paint;
   transition: transform var(--t-base), border-color var(--t-base), box-shadow var(--t-base);
-}
-
-.spotlight-card::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  background: radial-gradient(
-    260px circle at var(--mx, -400px) var(--my, -400px),
-    var(--accent-glow),
-    transparent 65%
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--t-base);
 }
 
 .spotlight-card::after {
@@ -287,13 +266,13 @@ pre,
   inset: 0;
   border-radius: inherit;
   background: radial-gradient(
-    320px circle at var(--mx, -400px) var(--my, -400px),
+    280px circle at var(--mx, -400px) var(--my, -400px),
     var(--sheen-color),
     transparent 65%
   );
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--t-base);
+  transition: opacity var(--t-fast);
 }
 
 .spotlight-card:hover {
@@ -302,14 +281,12 @@ pre,
   box-shadow: var(--shadow-md);
 }
 
-.spotlight-card:hover::before,
 .spotlight-card:hover::after {
   opacity: 1;
 }
 
 .tilt-card {
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 280ms var(--ease-out), border-color var(--t-base), box-shadow var(--t-base);
+  transition: transform 240ms var(--ease-out), border-color var(--t-base), box-shadow var(--t-base);
 }
 
 .tilt-card:hover {

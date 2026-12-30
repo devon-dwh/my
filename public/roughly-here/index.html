@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>光速定位：按物理定律估算你的位置</title>
+    <meta name="description" content="Find your location from ping times and the speed of light in fiber — no GPS, no IP lookup. Interactive 3D globe of undersea cables and network latency." />
+    <meta name="author" content="Gage Berghoff" />
+    <meta name="theme-color" content="#08090b" />
+    <link rel="canonical" href="https://roughlyhere.com/" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./favicon-48.png" sizes="48x48" type="image/png" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="preload" as="image" href="./data/land.png" crossorigin />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Roughly Here" />
+    <meta property="og:title" content="Roughly Here: where are you, according to physics?" />
+    <meta property="og:description" content="Finds roughly where you are from ping times and the speed of light in fiber. No GPS, no IP lookup." />
+    <meta property="og:url" content="https://roughlyhere.com/" />
+    <meta property="og:image" content="https://roughlyhere.com/og.png?v=3" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Roughly Here 3D globe showing speed-of-light distance rings and undersea fiber cables" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:creator" content="@Berghoff_dev" />
+    <meta name="twitter:title" content="Roughly Here: where are you, according to physics?" />
+    <meta name="twitter:description" content="Finds roughly where you are from ping times and the speed of light in fiber. No GPS, no IP lookup." />
+    <meta name="twitter:image" content="https://roughlyhere.com/og.png?v=3" />
+    <meta name="twitter:image:alt" content="Roughly Here 3D globe showing speed-of-light distance rings and undersea fiber cables" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Roughly Here",
+        "url": "https://roughlyhere.com/",
+        "description": "Find your location from ping times and the speed of light in fiber — no GPS, no IP lookup. Interactive 3D globe of undersea cables and network latency.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Web",
+        "browserRequirements": "Requires JavaScript",
+        "image": "https://roughlyhere.com/og.png?v=3",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Gage Berghoff",
+          "url": "https://github.com/GBerghoff",
+          "sameAs": ["https://x.com/Berghoff_dev"]
+        }
+      }
+    </script>
+    <style>html,body{overscroll-behavior:none;background:#08090b;height:100dvh;margin:0;overflow:hidden}#globe{position:fixed;inset:0}#ui{pointer-events:none;position:fixed;inset:0}</style>
+    <script type="module" crossorigin src="/roughly-here/assets/index-64pRzhOV.js"></script>
+    <link rel="stylesheet" crossorigin href="/roughly-here/assets/index-DBTK7ii8.css">
+  </head>
+  <body>
+    <noscript>
+      <main style="max-width:520px;margin:15vh auto;padding:24px 28px;background:#1c2127;border:1px solid #383e47;border-radius:2px;color:#f6f7f9;font-family:Inter,system-ui,sans-serif;line-height:1.5;">
+        <h1 style="margin:0 0 10px;font-size:20px;font-weight:600;">Roughly Here</h1>
+        <p style="margin:0 0 10px;color:#abb3bf;font-size:14px;">Finds roughly where you are from network delay alone — timing public servers around the world and applying the speed of light in fiber. No GPS and no IP lookup.</p>
+        <p style="margin:0;color:#8f99a8;font-size:13px;">Enable JavaScript and WebGL to run the interactive 3D globe and undersea cable map.</p>
+      </main>
+    </noscript>
+    <div id="globe"></div>
+    <div id="ui"></div>
+  </body>
+</html>

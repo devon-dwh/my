@@ -46,7 +46,7 @@ onUnmounted(() => {
       </RouterView>
     </main>
 
-    <SiteFooter />
+    <SiteFooter v-if="route.name !== 'locate'" />
 
     <CommandPalette :open="paletteOpen" @close="paletteOpen = false" />
     <Toaster :theme="theme" position="bottom-right" :offset="24" />
@@ -66,10 +66,12 @@ onUnmounted(() => {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
-  background-size: 26px 26px;
-  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 35%, transparent 100%);
-  mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 35%, transparent 100%);
+  background-image:
+    radial-gradient(var(--dot-color) 1px, transparent 1px),
+    var(--bg-stage);
+  background-size: 26px 26px, 100% 100%;
+  transform: translateZ(0);
+  contain: strict;
 }
 
 .app-main {

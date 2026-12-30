@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="dark" data-theme="dark">
 
 <head>
   <meta charset="UTF-8">
@@ -8,7 +8,7 @@
   <meta name="description" content="Devon · jisoolove.top">
   <meta property="og:title" content="Devon">
   <meta property="og:type" content="website">
-  <meta name="theme-color" content="#f7f7f8">
+  <meta name="theme-color" content="#08090b">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Fragment+Mono&family=Noto+Sans+SC:wght@400;500;600;700&family=Pinyon+Script&display=swap" rel="stylesheet">
@@ -17,8 +17,7 @@
     (function () {
       try {
         var saved = localStorage.getItem('devon-theme');
-        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        var theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
+        var theme = saved === 'dark' || saved === 'light' ? saved : 'dark';
         document.documentElement.dataset.theme = theme;
         document.documentElement.classList.toggle('dark', theme === 'dark');
         document.documentElement.style.colorScheme = theme;

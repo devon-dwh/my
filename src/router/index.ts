@@ -1,7 +1,19 @@
 import { createRouter, createWebHistory } from "vue-router";
 import HomeView from "../views/HomeView.vue";
 
-const routeOrder = ["home", "image", "bookmarks", "shortlinks", "apikeys", "visits", "messages", "admin"];
+const routeOrder = [
+  "home",
+  "locate",
+  "notes",
+  "image",
+  "bookmarks",
+  "shortlinks",
+  "tools",
+  "apikeys",
+  "visits",
+  "messages",
+  "admin",
+];
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -14,6 +26,21 @@ const router = createRouter({
       path: "/",
       name: "home",
       component: HomeView,
+    },
+    {
+      path: "/locate",
+      name: "locate",
+      component: () => import("../views/RoughlyHereView.vue"),
+    },
+    {
+      path: "/notes",
+      name: "notes",
+      component: () => import("../views/NotesView.vue"),
+    },
+    {
+      path: "/tools",
+      name: "tools",
+      component: () => import("../views/ToolsView.vue"),
     },
     {
       path: "/bookmarks",

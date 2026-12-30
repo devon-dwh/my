@@ -139,7 +139,7 @@ onBeforeUnmount(() => {
       <div ref="container" class="turnstile-slot" />
       <p v-if="loadError" class="turnstile-hint turnstile-hint--error">{{ loadError }}</p>
     </template>
-    <p v-else class="turnstile-hint">未配置 Turnstile 站点密钥，请在 Cloudflare 添加 TURNSTILE_SITE_KEY 后重新部署。</p>
+    <p v-else class="turnstile-hint">未配置人机验证站点密钥，请添加 TURNSTILE_SITE_KEY 环境变量后重新部署。</p>
   </div>
 </template>
 

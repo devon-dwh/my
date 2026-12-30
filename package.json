@@ -8,13 +8,15 @@
     "build": "vite build && node cf-pages.cjs",
     "build:cf": "npm install --legacy-peer-deps && npm run build",
     "preview": "vite preview",
-    "lint": "oxlint . && eslint .",
-    "lint:fix": "oxlint . && eslint . --fix",
+    "lint": "oxlint src functions && eslint .",
+    "lint:fix": "oxlint src functions && eslint . --fix",
     "type-check": "tsc --noEmit -p tsconfig.app.json",
     "cf-preview": "wrangler pages dev dist"
   },
   "dependencies": {
     "@lucide/vue": "^1.96.0",
+    "gsap": "^3.15.1",
+    "three": "^0.188.0",
     "vue": "^3.5.17",
     "vue-router": "^4.5.0",
     "vue-sonner": "^2.1.0"
@@ -22,6 +24,7 @@
   "devDependencies": {
     "@eslint/js": "^9.29.1",
     "@tsconfig/node20": "^20.1.4",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-vue": "^5.2.1",
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/tsconfig": "^0.5.1",

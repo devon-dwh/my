@@ -233,6 +233,32 @@ class StatisticsService {
     return !lastVisitDate || lastVisitDate !== today
   }
 
+  // 获取站点点赞数
+  async getLikes(): Promise<ApiResponse<{ likes: number }>> {
+    try {
+      const response = await fetch(`${this.baseUrl}/api/statistics/like`, {
+        method: 'GET',
+        headers: this.getHeaders(),
+      })
+      return await this.handleResponse<{ likes: number }>(response)
+    } catch {
+      return { success: false, error: 'Network error' }
+    }
+  }
+
+  // 增加站点点赞数
+  async addLike(): Promise<ApiResponse<{ likes: number }>> {
+    try {
+      const response = await fetch(`${this.baseUrl}/api/statistics/like`, {
+        method: 'POST',
+        headers: this.getHeaders(),
+      })
+      return await this.handleResponse<{ likes: number }>(response)
+    } catch {
+      return { success: false, error: 'Network error' }
+    }
+  }
+
   // 重置响应时间数据（清除历史数据）
   async resetResponseTimeData(): Promise<ApiResponse<{ message: string }>> {
     try {

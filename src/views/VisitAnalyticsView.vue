@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import { RefreshCw } from "@lucide/vue";
-import { computed, onMounted, ref } from "vue";
+import { gsap } from "gsap";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { toast } from "vue-sonner";
+import GeoVisitMap from "../components/GeoVisitMap.vue";
 import siteReportService, { type DailySiteReport, type DailySiteReportSummary } from "../services/siteReportService";
 import { visitAnalyticsService, type AccessAnalytics } from "../services/visitAnalyticsService";
 
+const rootRef = ref<HTMLElement | null>(null);
 const analytics = ref<AccessAnalytics | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
-const mapMode = ref<"scatter" | "heatmap">("scatter");
 const reportPassword = ref("");
 const reportAuthenticated = ref(false);
 const reportLoading = ref(false);
 const reportError = ref<string | null>(null);
 const reportSummaries = ref<DailySiteReportSummary[]>([]);
 const selectedReport = ref<DailySiteReport | null>(null);
+
+let mm: gsap.MatchMedia | null = null;
 
 const topCountries = computed(() => analytics.value?.countries.slice(0, 8) ?? []);
 const recentLogs = computed(() => analytics.value?.recent ?? []);
@@ -23,29 +27,6 @@ const hourly = computed(() => analytics.value?.hourly ?? []);
 const today = computed(() => new Date().toISOString().split("T")[0]);
 const maxCountry = computed(() => Math.max(1, ...topCountries.value.map((item) => item.value)));
 const maxHourly = computed(() => Math.max(1, ...hourly.value.map((item) => item.value)));
-
-const mapPoints = computed(() => {
-  const points = analytics.value?.chinaCities ?? [];
-  const maxValue = Math.max(1, ...points.map((item) => item.value[2]));
-
-  return points.map((item) => {
-    const [lng, lat, value] = item.value;
-    const x = ((lng - 73) / (135 - 73)) * 100;
-    const y = (1 - (lat - 18) / (54 - 18)) * 100;
-    return {
-      name: item.name,
-      value,
-      x: Math.min(95, Math.max(5, x)),
-      y: Math.min(90, Math.max(10, y)),
-      size: mapMode.value === "heatmap"
-        ? Math.max(24, Math.min(78, 20 + (value / maxValue) * 58))
-        : Math.max(8, Math.min(20, 6 + (value / maxValue) * 14)),
-      opacity: mapMode.value === "heatmap"
-        ? Math.max(0.24, Math.min(0.65, value / maxValue))
-        : 0.9,
-    };
-  });
-});
 
 const formatTime = (value: string) =>
   new Date(value).toLocaleString("zh-CN", {
@@ -60,6 +41,35 @@ const formatTime = (value: string) =>
 const formatLocation = (log: { country?: string; region?: string; city?: string }) =>
   [log.country, log.region, log.city].filter(Boolean).join(" / ") || "-";
 
+const animateDashboard = async () => {
+  await nextTick();
+  mm?.revert();
+  if (!rootRef.value) return;
+  mm = gsap.matchMedia();
+  mm.add(
+    { reduce: "(prefers-reduced-motion: reduce)" },
+    (ctx) => {
+      if (ctx.conditions?.reduce) return;
+      gsap.from(".panel-box, .metric-cell", {
+        y: 16,
+        autoAlpha: 0,
+        duration: 0.48,
+        stagger: 0.04,
+        ease: "power3.out",
+        clearProps: "transform",
+      });
+      gsap.from(".hour-bar", {
+        scaleY: 0,
+        duration: 0.55,
+        stagger: 0.015,
+        ease: "power2.out",
+        transformOrigin: "bottom center",
+      });
+    },
+    rootRef.value,
+  );
+};
+
 const loadAnalytics = async () => {
   loading.value = true;
   error.value = null;
@@ -70,6 +80,7 @@ const loadAnalytics = async () => {
     error.value = result.error || "加载失败";
   }
   loading.value = false;
+  if (analytics.value) await animateDashboard();
 };
 
 const authenticateReports = async () => {
@@ -126,10 +137,14 @@ onMounted(() => {
   }
   loadAnalytics();
 });
+
+onUnmounted(() => {
+  mm?.revert();
+});
 </script>
 
 <template>
-  <div class="page-shell">
+  <div ref="rootRef" class="page-shell">
     <div class="container">
       <header class="page-head">
         <div class="page-title-group">
@@ -212,41 +227,12 @@ onMounted(() => {
         <div class="two-col">
           <section class="panel-box surface">
             <div class="panel-head">
-              <h2>城市坐标</h2>
-              <div class="segmented">
-                <button type="button" :class="{ active: mapMode === 'scatter' }" @click="mapMode = 'scatter'">散点</button>
-                <button type="button" :class="{ active: mapMode === 'heatmap' }" @click="mapMode = 'heatmap'">热力</button>
-              </div>
+              <h2>访问地理分布</h2>
             </div>
-            <div class="geo-plot" :class="mapMode">
-              <div class="geo-grid" aria-hidden="true">
-                <span class="g-h" style="top: 25%" />
-                <span class="g-h" style="top: 50%" />
-                <span class="g-h" style="top: 75%" />
-                <span class="g-v" style="left: 25%" />
-                <span class="g-v" style="left: 50%" />
-                <span class="g-v" style="left: 75%" />
-                <span
-                  v-for="point in mapPoints"
-                  :key="`${point.name}-${point.x}-${point.y}`"
-                  class="geo-dot"
-                  :style="{
-                    left: `${point.x}%`,
-                    top: `${point.y}%`,
-                    width: `${point.size}px`,
-                    height: `${point.size}px`,
-                    opacity: point.opacity,
-                  }"
-                  :title="`${point.name} · ${point.value}`"
-                />
-              </div>
-              <p v-if="!mapPoints.length" class="geo-empty">暂无点位</p>
-            </div>
-            <div v-if="mapPoints.length" class="geo-tags">
-              <span v-for="point in mapPoints.slice(0, 8)" :key="point.name" class="badge mono tabular">
-                {{ point.name }} {{ point.value }}
-              </span>
-            </div>
+            <GeoVisitMap
+              :china-cities="analytics.chinaCities"
+              :geo-points="analytics.geoPoints"
+            />
           </section>
 
           <section class="panel-box surface">
